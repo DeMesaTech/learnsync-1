@@ -175,7 +175,8 @@ def grade_table(db, actor, offering, period, basis, section_id, rank=False):
                     if assessment_id is None:
                         values.append(number(category["percent"]))
                     else:
-                        sources = {str(s["assessment_id"]): s for s in category["sources"]}
+                        sources = {str(s["assessment_id"]): s for s in category["sources"]
+                                   if "assessment_id" in s}
                         values.append(number(sources.get(assessment_id, {}).get("score")))
             if result["grade"] is None:
                 rows.append([*head, *values, None, "", "Pending: " + "; ".join(result["pending"])])

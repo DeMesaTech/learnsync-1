@@ -54,7 +54,7 @@ export function QuestionList({questions,onChange,locked}:{questions:Question[];o
       {q.type==='true_false'&&<fieldset><legend>Correct answer</legend>
         {[true,false].map(v=><label className="inline" key={String(v)}><input className="quiz-choice-radio" type="radio" name={`tf-${q.key}`} checked={q.correct===v} disabled={locked} onChange={()=>set(i,{...q,correct:v})}/> {v?'True':'False'}</label>)}</fieldset>}
       {q.type==='short_answer'&&<fieldset><legend>Accepted answers</legend>
-        <p className="muted">Matching ignores capital letters and extra spaces. It is not fuzzy: list every wording you accept. You can correct individual answers later.</p>
+        <p className="muted" title="Matching ignores capital letters and extra spaces. It is not fuzzy: list every wording you accept. You can correct individual answers later.">Matching ignores case and extra spaces.</p>
         {(Array.isArray(q.correct)?q.correct:[]).map((ans,j,all)=><div className="topic-row" key={j}>
           <input aria-label={`Accepted answer ${j+1}`} value={ans} maxLength={500} disabled={locked} onChange={e=>set(i,{...q,correct:all.map((x,k)=>k===j?e.target.value:x)})}/>
           {!locked&&all.length>1&&<button type="button" aria-label={`Remove accepted answer ${j+1}`} onClick={()=>set(i,{...q,correct:all.filter((_,k)=>k!==j)})}>✕</button>}</div>)}

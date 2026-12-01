@@ -67,7 +67,7 @@ export function ScoresPage(){
 
 function NoAttemptStudents({rows,sections}:{rows:ScoreRow[];sections:OfferingSummary['sections']}){
   return <section className="panel"><h3>Students with no attempts</h3>
-    <p className="muted">Online quizzes are auto-scored from submitted attempts. A student with no attempt cannot be assigned a manual score.</p>
+    <p className="muted" title="Online quizzes are auto-scored from submitted attempts. A student with no attempt cannot be assigned a manual score.">No-attempt students cannot receive manual quiz scores.</p>
     {rows.length===0?<p className="muted">All students in this section have attempted the quiz.</p>:
       <div className="table-wrap" role="region" aria-label="Students with no quiz attempt" tabIndex={0}><table><thead><tr><th>Student</th><th>Section</th><th>Status</th></tr></thead>
         <tbody>{rows.map(row=><tr key={row.student_id}><th scope="row">{row.student}</th>

@@ -191,7 +191,7 @@ export function ProspectusStart() {
   return <>
     <p className="back"><Link to="/admin/subjects">← Back to Prospectus</Link></p>
     <h1>Upload a prospectus</h1>
-    <p className="muted">Choose whether this file updates a college's subject catalog or creates a new college with its prospectus. Extracted subjects are added immediately; matching subject codes already in that college are left unchanged.</p>
+    <p className="muted" title="Choose whether this file updates a college's subject catalog or creates a new college with its prospectus. Extracted subjects are added immediately; matching subject codes already in that college are left unchanged.">Existing subject codes are left unchanged.</p>
     <section className="panel"><form onSubmit={submit}>
         <fieldset>
           <legend>What would you like to do?</legend>

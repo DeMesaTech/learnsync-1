@@ -70,14 +70,14 @@ export function StudentStanding(){
       <div className="actions no-print"><Link className="button" state={here} to={`${base}/gradebook`}>Gradebook</Link><Link className="button" state={here} to={`${base}/attendance`}>Attendance</Link><Link className="button" state={here} to={`${base}/assessments`}>Assessments</Link></div></div>
     <section className="panel no-print" aria-labelledby="share-h"><h3 id="share-h">Print or export</h3>
       <div className="actions"><button disabled={!!busy} onClick={()=>download('published')}>{busy==='published'?'Preparing…':'Download PDF for the student'}</button><button disabled={!!busy} onClick={()=>download('working')}>{busy==='working'?'Preparing…':'Download faculty copy (PDF)'}</button><button onClick={()=>window.print()}>Print this page</button></div>
-      <p className="muted"><strong>PDF for the student</strong> has only what the student can already see (released results and published grades) plus attendance and progress, so it is safe to hand over. The <strong>faculty copy</strong> and <strong>Print</strong> include working values and unreleased scores: the faculty copy is marked on every page, and a printed page carries a faculty-record notice.</p>
+      <p className="muted" title="PDF for the student has only what the student can already see (released results and published grades) plus attendance and progress, so it is safe to hand over. The faculty copy and Print include working values and unreleased scores: the faculty copy is marked on every page, and a printed page carries a faculty-record notice.">Student PDF includes released grades/results; faculty copy and print may include unreleased scores.</p>
       {note&&<p role="status">{note}</p>}</section>
     {withdrawn&&<p className="warn" role="status"><strong>Withdrawn.</strong> {d.calculation_note}</p>}
     {offering.term_status!=='active'&&<p className="warn" role="status">This semester is read-only, so records here are final.</p>}
     {!withdrawn&&d.calculation_note&&<p className="warn" role="status">{d.calculation_note}</p>}
 
     <section className="panel"><h3>Grades</h3>
-      <p className="muted"><strong>Current calculation</strong> is what the gradebook works out today and may use scores you have not released yet. <strong>Visible to student</strong> is the last grade you published.{d.calculation&&` Passing ${d.calculation.passing}.`}</p>
+      <p className="muted" title="Current calculation is what the gradebook works out today and may use scores you have not released yet. Visible to student is the last grade you published."><strong>Current calculation</strong> may include unreleased scores; <strong>Visible to student</strong> is the last release.{d.calculation&&` Passing ${d.calculation.passing}.`}</p>
       <div className="cards">{periods.map(k=>{const calc=d.calculation?.grades[k];const pub=d.published[k];const flag=d.calculation?.published_flags[k];
         return <article className="panel" key={k}><p className="eyebrow">{PERIOD_LABEL[k]??k}</p>
           <p><span className="muted">Current calculation</span><br/><strong>{!d.calculation?'Not calculated':calc?.grade===null||calc?.grade===undefined?'Pending':fmt(calc.grade)}</strong></p>
@@ -107,12 +107,12 @@ export function StudentStanding(){
         <div className="table-wrap" role="region" tabIndex={0} aria-label="Attendance totals"><table><thead><tr><th>Period</th><th>Present</th><th>Late</th><th>Absent</th><th>Excused</th><th>Numeric</th><th>Not marked</th></tr></thead>
           <tbody>{Object.entries(counts).map(([p,c])=><tr key={p}><td>{PERIOD_LABEL[p]??p}</td><td>{c.present}</td><td>{c.late}</td><td>{c.absent}</td><td>{c.excused}</td><td>{c.numeric}</td><td>{c.not_marked}</td></tr>)}</tbody></table></div>
         <details className="fold inner"><summary>Day by day ({d.attendance.days.length})</summary><ul className="seq">{[...d.attendance.days].reverse().map(x=><li key={x.date}><span className="grow">{day(x.date)}<span className="muted">{PERIOD_LABEL[x.period]}</span></span><span className="badge">{x.status?MARK[x.status]:x.points!==null?`Numeric · ${fmt(x.points)} points`:'Not marked'}</span></li>)}</ul></details></>}
-      <p className="muted">A day you have not marked is pending, not absent. Excused and numeric points follow the grading policy.</p>
+      <p className="muted">Unmarked days are pending, not absent. Excused and numeric points follow the grading policy.</p>
     </details>
 
     {d.progress&&<details className="panel fold"><summary><h3>Learning progress</h3></summary>
       <p><strong>{d.progress.percent===null?'—':`${d.progress.percent}%`}</strong> · {d.progress.done} of {d.progress.total} steps done · last recorded activity: {stamp(d.progress.last_activity_at)}</p>
-      <p className="muted">Lessons count when the student marks them complete; quizzes and activities count when they submit. Opening a lesson or using study help is not progress, and chats are never shown here.</p>
+      <p className="muted" title="Lessons count when the student marks them complete; quizzes and activities count when they submit. Opening a lesson or using study help is not progress, and chats are never shown here.">Counts lesson completions and submissions—not lesson openings or study chats.</p>
       {d.progress.note&&<p className="muted">{d.progress.note}</p>}
       <details className="fold inner"><summary>Steps ({d.progress.steps.length})</summary><ul className="seq">{d.progress.steps.map(s=><li key={s.type+s.id}><span className="grow">{s.title}<span className="muted">{stepLabel(s)}</span></span><span className={s.done?'badge done':'badge'}>{s.done?'✓ Done':'Not done'}</span></li>)}</ul></details></details>}
     {reviewing&&(()=>{const a=d.assessments.find(x=>x.id===reviewing)!;return <Dialog title={`${a.title}: ${d.student.name}'s answers`} onClose={()=>setReviewing(null)}>

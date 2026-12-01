@@ -109,7 +109,7 @@ def to_xlsx(table):
             lime if label == "FINAL GRADE" else soft_gray)
         if start != end:
             sheet.merge_cells(start_row=group_row, start_column=start, end_row=group_row, end_column=end)
-        cell = sheet.cell(row=group_row, column=start, value=label)
+        cell = sheet.cell(row=group_row, column=start, value=safe_cell(label))
         cell.font = Font(name="Arial", bold=True, italic=True, size=10)
         cell.fill = PatternFill("solid", fgColor=fill)
         cell.alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)

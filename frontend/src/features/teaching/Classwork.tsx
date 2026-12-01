@@ -299,7 +299,7 @@ function ChapterDraftEditor({offering,draft,closeRef,onCloseReady,onAdded}:{offe
   }
 
   return <>
-    <p className="muted">Changes save automatically to syllabus draft version {draft.version}. Students continue to see the published syllabus until you publish this draft.</p>
+    <p className="muted" role="status">Autosaved to syllabus draft v{draft.version}. Students still see the published syllabus.</p>
     <SaveIndicator status={auto.status} message={auto.message} storageFailed={auto.storageFailed} onRetry={auto.retry}/>
     <DraftNotices auto={auto} reload={reload} onError={setMessage}/>
     <label>Chapter type<select value={chapter.is_intro?'intro':'chapter'} onChange={event=>{

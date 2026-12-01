@@ -59,7 +59,7 @@ export function StudentStream(){
     </section>
     <section className="panel" aria-labelledby="learning-activity-heading">
       <h2 id="learning-activity-heading">Learning activity this week</h2>
-      <p className="muted">Lessons, files and links you marked complete and quizzes or activities you submitted. Opening or reading something does not count.</p>
+      <p className="muted">Counts lesson completions and submissions, not openings or reading.</p>
       <ol className="week" aria-label="Activity by day this week">{week.days.map(day=>
         <li key={day.date} className={`${day.count>0?'done':''} ${day.today?'today':''} ${day.future?'future':''}`}>
           <span>{day.today?'Today':day.label}</span><b aria-hidden="true">{day.count>0?'✓':day.today?'○':''}</b>

@@ -256,7 +256,7 @@ def send_links(db, actor, account_ids):
         account = by_id[account_id]
         purpose = "invite" if account.status == "invited" else "reset"
         try:
-            rate_limit(("admin_send", str(account.id)), 2)
+            rate_limit(db, ("admin_send", str(account.id)), 2)
             token = issue_token(db, account, purpose, actor)
             send_link(account, token, purpose)
             audit(db, actor, "account.link_sent", "account", account.id, {"purpose": purpose})

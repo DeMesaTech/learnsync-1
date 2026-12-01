@@ -1,8 +1,11 @@
+import pytest
 from conftest import sign_in
+from fastapi import HTTPException
 from sqlalchemy import select
 
+from app.db import SessionLocal
 from app.features.accounts.models import Account, AccountToken, AuditEvent, AuthSession
-from app.security import digest
+from app.security import digest, rate_limit
 
 
 def test_health_and_csrf(client, db, actors, headers):
@@ -14,6 +17,17 @@ def test_health_and_csrf(client, db, actors, headers):
     assert client.get("/api/accounts").status_code == 200
     assert client.post("/api/auth/logout",headers=auth).status_code == 200
     assert client.get("/api/accounts").status_code == 401
+
+
+def test_rate_limit_is_shared_across_database_sessions(db):
+    for _ in range(3):
+        with SessionLocal() as separate:
+            rate_limit(separate, ("shared_limit", "test@example.com"), 3)
+
+    with SessionLocal() as separate, pytest.raises(HTTPException) as caught:
+        rate_limit(separate, ("shared_limit", "test@example.com"), 3)
+    assert caught.value.status_code == 429
+
 
 def test_invitation_password_and_replay(client, db, actors, headers, sent):
     auth=sign_in(client,headers)

@@ -1,8 +1,12 @@
 import json
 
 from helpers import POLICY, publish_syllabus
+from sqlalchemy import event
 from test_activities import score
 from test_assessments import a, la, make_manual, make_quiz, start, submit
+
+from app.features.academics.models import Offering
+from app.features.assessments.grading import Context
 
 
 def g(c, path=""):
@@ -69,6 +73,32 @@ def full_term(c):
 
 
 # ---------------- the calculation ----------------
+
+def test_grade_context_loads_assessment_revisions_and_sections_in_bulk(db, graded):
+    for number in range(1, 6):
+        make_manual(
+            graded,
+            "manual",
+            f"Bulk grade {number}",
+            "10",
+            category_key="quiz",
+            period="midterm",
+        )
+
+    queries = []
+
+    def count_query(_connection, _cursor, statement, _parameters, _context, _many):
+        queries.append(statement)
+
+    offering = db.get(Offering, graded["oid"])
+    event.listen(db.bind, "before_cursor_execute", count_query)
+    try:
+        Context(db, offering)
+    finally:
+        event.remove(db.bind, "before_cursor_execute", count_query)
+
+    assert len(queries) <= 9
+
 
 def test_period_and_course_grades_match_the_hand_calculation(graded):
     full_term(graded)
@@ -225,6 +255,40 @@ def test_configured_attendance_points_score_numeric_and_status_marks(graded):
         "section_id": graded["sec_a"]["id"], "session_date": "2026-07-05",
         "period": "midterm", "marks": {str(s1.id): {"points": "1.001"}}})
     assert too_precise.status_code == 422
+
+
+def test_attendance_points_pool_into_selected_category_and_use_its_weight(graded):
+    s1 = graded["students"][0]
+    policy = {
+        **POLICY,
+        "categories": [
+            {"key": "quiz", "label": "Quizzes", "weight": 20},
+            {"key": "activity", "label": "Performance Tasks", "weight": 30},
+            {"key": "exam", "label": "Examinations", "weight": 50},
+        ],
+        "attendance_category_key": "activity",
+        "attendance_max_points": 2,
+        "attendance_late_points": 1,
+        "attendance_excused_points": 2,
+    }
+    publish_syllabus(graded, policy=policy)
+    for kind, title, category in (
+        ("offline_quiz", "Quiz", "quiz"),
+        ("activity", "Performance task", "activity"),
+        ("exam", "Exam", "exam"),
+    ):
+        aid = make_manual(graded, kind, title, "10", category_key=category)
+        assert score(graded, aid, s1, 5 if category == "activity" else 10).status_code == 200
+    attend(graded, graded["sec_a"], "2026-07-01", "midterm", [(s1, "present")])
+
+    rows, _ = book(graded)
+    result = rows["s1"]["grades"]["midterm"]
+    activity = next(category for category in result["categories"] if category["key"] == "activity")
+    assert (activity["earned"], activity["possible"], activity["raw_percent"], activity["weight"]) == (
+        7.0, 12.0, 58.33, 30.0)
+    assert result["grade"] == 87.5
+    exported = graded["fac"].get(g(graded, "/exports/grades?format=xlsx&period=midterm&basis=working"))
+    assert exported.status_code == 200
 
 
 def test_numeric_attendance_requires_a_published_daily_maximum(graded):

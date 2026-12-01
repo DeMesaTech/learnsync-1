@@ -289,7 +289,7 @@ function GridView({offering,sectionId,setSectionId,query,setMode,date,setDate,ra
     </section>
     {query.isPending?<p>Loading…</p>:query.error?<p role="alert">{query.error.message}</p>:roster.length===0?<section className="panel"><p className="muted">No students are enrolled through this section.</p></section>:
       <section className="panel">
-        <p className="muted">P present · L late · A absent · E excused · · not marked. Click a cell to cycle, or focus it and type P, L, A, E (Delete clears). Each change is saved by itself.</p>
+        <p className="muted" title="P present · L late · A absent · E excused · · not marked. Click a cell to cycle, or focus it and type P, L, A, E (Delete clears). Each change is saved by itself.">P present · L late · A absent · E excused · · not marked.</p>
         {renderPager(true)}
         <div className="table-wrap" role="region" aria-label="Attendance grid, scrolls sideways" tabIndex={0}>
         <table className="att-grid" ref={table}><caption className="sr-only">Attendance: students down, dates across. Use the arrow keys to move between cells, then P, L, A or E to mark and Delete to clear. Use the unmark buttons to clear a selected mark or every mark for its date.</caption>

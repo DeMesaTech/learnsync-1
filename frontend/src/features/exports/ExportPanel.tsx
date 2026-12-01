@@ -33,7 +33,7 @@ export function ExportPanel({offering,periods,initial,ranked=false}:{offering:Of
     finally{setBusy('')}
   }
   return <section className="panel grade-export-panel"><h3>Export grades</h3>
-    <p className="muted">Real PDF and Excel files for your records{ranked?', with each student rank':''}. They are not an official institutional form.</p>
+    <p className="muted">Downloadable records{ranked?', including student ranks':''}; not official institutional forms.</p>
     {initial?<p>Exports use the period, section and grades chosen above: <strong>{PERIOD_LABEL[period]??period}</strong>, {section?offering.sections.find(s=>s.id===section)?.name:'all sections'}, {basis==='published'?'published grades':'working preview'}. They include the whole selected scope, whatever the search box shows, and a Rank column.</p>:<>
     <div className="grid-2">
       <label>Period<select value={period} onChange={e=>setPeriod(e.target.value)}>{periods.map(p=><option key={p} value={p}>{PERIOD_LABEL[p]??p}</option>)}</select></label>
@@ -41,7 +41,7 @@ export function ExportPanel({offering,periods,initial,ranked=false}:{offering:Of
     <fieldset><legend>What to export</legend>
       <label className="inline"><input type="radio" name="export-basis" checked={basis==='published'} onChange={()=>setBasis('published')}/> Published grades: the latest release students can see</label>
       <label className="inline"><input type="radio" name="export-basis" checked={basis==='working'} onChange={()=>setBasis('working')}/> Working preview: today’s calculated values, not released</label></fieldset></>}
-    {!initial&&<p className="muted">Exports include every enrolled student in the selected scope, not just the current search results or page.</p>}
+    {!initial&&<p className="muted">Exports include all students in scope, regardless of search or paging.</p>}
     {basis==='working'&&<p className="warn" role="status">Preview files carry a red “PREVIEW - NOT PUBLISHED” banner on every page or sheet. Do not hand them out as final grades.</p>}
     <div className="actions"><button disabled={!!busy} onClick={()=>download('pdf')}><ExportIcon format="pdf"/>{busy==='pdf'?'Preparing…':'Download PDF'}</button>
       <button disabled={!!busy} onClick={()=>download('xlsx')}><ExportIcon format="xlsx"/>{busy==='xlsx'?'Preparing…':'Download Excel'}</button></div>

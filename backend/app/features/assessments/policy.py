@@ -31,6 +31,12 @@ def category_keys(policy):
     return {c["key"] for c in policy.get("categories", [])}
 
 
+def attendance_category_key(policy):
+    if "attendance_category_key" in policy:
+        return policy["attendance_category_key"]
+    return "attendance" if "attendance" in category_keys(policy) else None
+
+
 def category_keys_for_kind(policy, kind):
     field = {"online_quiz": "online_quiz_categories",
              "activity": "activity_categories"}.get(kind)

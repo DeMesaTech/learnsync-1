@@ -25,7 +25,7 @@ export function ClassStandingPage(){
   const policyProblem=query.error instanceof ApiError&&['policy_missing','policy_incomplete'].includes(query.error.code);
   const mixed=!!d&&d.meta.some(m=>m[0]==='Grading policy'&&m[1].includes(' | '));
   return <>
-    <div className="page-heading"><div><h2>Class standing</h2><p className="muted">Grades and rank of the students enrolled in this subject. For you only: students never see ranks. Grades are set and published in the Gradebook.</p></div><Link className="button" to={`/faculty/offerings/${offering.id}/gradebook`}>Open gradebook</Link></div>
+    <div className="page-heading"><div><h2>Class standing</h2><p className="muted" title="Grades and rank of the students enrolled in this subject. For you only: students never see ranks. Grades are set and published in the Gradebook.">Faculty-only ranks; publish grades in Gradebook.</p></div><Link className="button" to={`/faculty/offerings/${offering.id}/gradebook`}>Open gradebook</Link></div>
     <section className="panel"><div className="grid-2">
       <label>Period<select value={period} onChange={e=>setPeriod(e.target.value)}>{periods.map(p=><option key={p} value={p}>{PERIOD_LABEL[p]??p}</option>)}</select></label>
       <label>Rank within<select value={section} onChange={e=>setSection(e.target.value)}><option value="">All sections of this subject</option>{offering.sections.map(s=><option key={s.id} value={s.id}>Section {s.name}</option>)}</select></label></div>
@@ -36,7 +36,7 @@ export function ClassStandingPage(){
     {query.isPending?<p>Loading…</p>:policyProblem?<section className="panel"><h2>The grading policy is not ready</h2><p role="alert">{query.error!.message}</p><Link className="button primary" to={`/faculty/offerings/${offering.id}/setup`}>Set up this subject</Link></section>:query.error?<p role="alert">{query.error.message}</p>:d&&
       <section className="panel" aria-labelledby="rank-h"><h3 id="rank-h">{PERIOD_LABEL[period]??period}: {d.ranking.scope}</h3>
         <p role="status"><strong>{d.ranking.ranked} ranked</strong> · {d.ranking.unranked} awaiting {basis==='published'?'publication':'calculation'}{d.ranking.ranked>0&&<> · average {fmt(d.ranking.average)} · highest {fmt(d.ranking.highest)} · lowest {fmt(d.ranking.lowest)} · {d.ranking.passed} passed <span className="muted">(of the {d.ranking.ranked} ranked)</span></>}</p>
-        <p className="muted">Ties share a rank (1, 2, 2, 4). A student without a {basis==='published'?'published':'complete'} grade is not ranked, which is different from a grade of zero. Search only filters this list; it never changes a rank.{mixed&&' Releases here were made under different grading policy versions and are ranked as recorded.'}</p>
+        <p className="muted" title={`Ties share a rank (1, 2, 2, 4). A student without a ${basis==='published'?'published':'complete'} grade is not ranked, which is different from a grade of zero. Search only filters this list; it never changes a rank.${mixed?' Releases here were made under different grading policy versions and are ranked as recorded.':''}`}>Ties share ranks; students without complete grades are unranked.</p>
         <label>Find a student<input type="search" value={find} onChange={e=>setFind(e.target.value)} placeholder="Name or student number"/></label>
         {rows.length===0?<p className="muted">No students match.</p>:
         <div className="table-wrap" role="region" tabIndex={0} aria-label="Class standing, scrolls sideways"><table className="class-standing-table">

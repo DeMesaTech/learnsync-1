@@ -52,7 +52,7 @@ export function SyllabusPage(){
         <p className="muted">Students see this version. Editing creates a separate draft; students keep seeing this version until you publish.</p></div>
         <button className="primary" disabled={closed||starting} onClick={start}>{starting?'Opening syllabus draft…':'Edit syllabus'}</button></div></section>
       {!closed&&<section className="panel"><h3>Replace syllabus from a file</h3>
-        <p className="muted">Upload a DOCX or PDF to create a replacement draft. The current published syllabus and grading policy stay in effect until you review and publish the replacement.</p>
+        <p className="muted">The published syllabus and grading policy stay in effect until you publish the replacement draft.</p>
         <form onSubmit={importFile}><label>Replacement syllabus (DOCX or PDF)<input name="file" type="file" required accept=".docx,.pdf" disabled={uploading}/></label>
           <button className="primary" disabled={uploading}>{uploading?'Uploading…':'Upload replacement'}</button></form></section>}
       <CoveragePanel offering={offering} published={published} closed={closed}/>

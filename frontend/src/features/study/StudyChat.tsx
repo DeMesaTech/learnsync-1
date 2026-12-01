@@ -83,11 +83,11 @@ export function StudyChat({offeringId,canAsk,closedNote='',active,onActive,onSta
           {conversation.hasNextPage&&<button disabled={conversation.isFetchingNextPage} onClick={()=>conversation.fetchNextPage()}>{conversation.isFetchingNextPage?'Loading…':'Load earlier messages'}</button>}
           {messages.map(m=><div key={m.id} className={`msg ${m.role}`}><p className="eyebrow">{m.role==='user'?'You':'Study helper'}</p><p className="pre">{m.content}</p>
             {m.role==='assistant'&&m.analogy&&<aside className="analogy" aria-label="Everyday analogy"><p><strong>Everyday analogy: illustrative, not from the lesson.</strong></p><p className="pre">{m.analogy}</p>
-              <p className="muted">This comparison simplifies the idea and may not fit every detail. Use the verified explanation and the lesson as your reference.</p></aside>}
+              <p className="muted" title="This comparison simplifies the idea and may not fit every detail. Use the verified explanation and the lesson as your reference.">Illustrative analogy; check the lesson for details.</p></aside>}
             {m.role==='assistant'&&m.sources.length>0&&<p className="muted">Sources: {m.sources.map((s,i)=><span key={s.item_id}>{i>0&&' · '}<Link to={s.link}>{s.title}{s.locator?` (${s.locator})`:''}</Link>{s.cited?'':' (related)'}</span>)}</p>}
             {m.role==='assistant'&&m.sources.some(s=>s.quotes?.length)&&<details className="evidence"><summary>Where this came from</summary>
               {m.sources.filter(s=>s.quotes?.length).map(s=>s.quotes!.map((q,i)=><blockquote key={s.item_id+i}>“{q}” <span className="muted">— {s.title}</span></blockquote>))}
-              <p className="muted">These words are copied from your teacher’s material. The explanation around them is the assistant’s and can be wrong, so check it against the lesson.</p></details>}
+              <p className="muted" title="These words are copied from your teacher’s material. The explanation around them is the assistant’s and can be wrong, so check it against the lesson.">Quoted from your teacher; explanations can be wrong.</p></details>}
             {m.role==='assistant'&&m.suggestions?.length>0&&(['related','sequence'] as const).map(kind=>{const group=m.suggestions.filter(s=>s.kind===kind);
               return group.length>0&&<div className="suggest" key={kind}><p className="muted">{kind==='related'?'Related lessons you could explore':'Your next published lessons'}</p>
                 <div className="chips">{group.map(s=><Link className="button" key={s.item_id} to={s.link} title={s.why}>{s.title}</Link>)}</div></div>})}</div>)}

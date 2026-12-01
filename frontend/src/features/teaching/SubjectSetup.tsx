@@ -16,6 +16,7 @@ import { OutlineView } from './OutlineView';
 import { ChaptersStep, GradingStep } from './SyllabusSections';
 import {
   emptyChapter,
+  attendanceCategoryKeyForPolicy,
   type GradingPolicy,
   type Outline,
   type SyllabusDraftContent,
@@ -41,8 +42,8 @@ const USUAL_POLICY: GradingPolicy = {
     { key: 'activity', label: 'Activities', weight: 20 },
     { key: 'exam', label: 'Examinations', weight: 45 },
   ],
-  online_quiz_categories: ['quiz'],
-  activity_categories: ['activity'],
+  online_quiz_categories: [],
+  activity_categories: [],
   periods: [
     { key: 'midterm', label: 'Midterm', share: 50 },
     { key: 'finals', label: 'Finals', share: 50 },
@@ -238,22 +239,14 @@ function Start({
       <div className="page-heading">
         <div>
           <p className="eyebrow">Set up this subject</p>
-          <p className="muted">
-            A few minutes now gives you the whole structure: outline, grading, planned
-            quizzes, activities and exams, and class days. Nothing is visible to students
-            until you publish. Details can be filled in later, one item at a time.
-          </p>
+          <p className="muted">Build the outline, grading, assessments, and class days. Students see changes after you publish.</p>
         </div>
       </div>
       {message && <p role="alert">{message}</p>}
       {published && (
         <section className="panel">
           <h3>This subject already has a published syllabus</h3>
-          <p className="muted">
-            You can still use this guide to change the outline and grading, plan more
-            assessments or set the class days. Students keep seeing the published version
-            until you publish again.
-          </p>
+          <p className="muted">Students keep seeing the published version until you publish again.</p>
           <button className="primary" disabled={busy} onClick={blank}>
             Continue with the guide
           </button>
@@ -263,10 +256,7 @@ function Start({
         <div className="cards">
           <section className="panel">
             <h3>Copy a previous subject</h3>
-            <p className="muted">
-              Brings over its outline, grading, lessons, files, links and assessments as
-              drafts. Never students, dates, scores or attempts.
-            </p>
+            <p className="muted">Copies outline and course materials as drafts, never students, dates, scores, or attempts.</p>
             {mine.isPending ? (
               <p>Loading…</p>
             ) : earlier.length === 0 ? (
@@ -375,7 +365,13 @@ function Flow({offering,draft,published,initialStep,warnings,onChanged,onFinishe
   ]}});
   const topics=outline.chapters.reduce((n,c)=>n+c.topics.length,0);
   const total=(grading_policy?.categories??[]).reduce((a,c)=>a+Number(c.weight||0),0);
-  const policyOk=!grading_policy||grading_policy.categories.length===0||Math.abs(total-100)<=0.01;
+  const attendanceCategoryKey=grading_policy?attendanceCategoryKeyForPolicy(grading_policy):null;
+  const attendanceCategoryNeedsRebalance=!!grading_policy&&grading_policy.categories.some(category=>
+    category.key==='attendance'&&category.weight>0&&attendanceCategoryKey!=='attendance');
+  const invalidAttendanceCategory=!!grading_policy&&attendanceCategoryKey!==null
+    &&!grading_policy.categories.some(category=>category.key===attendanceCategoryKey);
+  const policyOk=!grading_policy||((grading_policy.categories.length===0||Math.abs(total-100)<=0.01)
+    &&!attendanceCategoryNeedsRebalance&&!invalidAttendanceCategory);
   const nextBlocked=step==='grading'&&!!grading_policy&&grading_policy.categories.length>0&&(!confirmed||!policyOk);
 
   return <>
@@ -395,7 +391,7 @@ function Flow({offering,draft,published,initialStep,warnings,onChanged,onFinishe
 
     {step==='grading'&&<>
       {(!grading_policy||grading_policy.categories.length===0)&&<section className="panel"><h3>The usual setup</h3>
-        <p className="muted">Attendance 10%, Quizzes 25%, Activities 20%, Examinations 45%; Midterm and Finals 50/50; passing 75. This is only a suggestion: nothing is final until you confirm it below.</p>
+        <p className="muted" title="Attendance 10%, Quizzes 25%, Activities 20%, Examinations 45%; Midterm and Finals 50/50; passing 75. This is only a suggestion: nothing is final until you confirm it below.">Suggested weights only; confirm before publishing.</p>
         <button className="primary" onClick={()=>{set({grading_policy:USUAL_POLICY});setConfirmed(false)}}>Use this suggestion</button></section>}
       <GradingStep policy={grading_policy} onChange={(p:GradingPolicy|null)=>{set({grading_policy:p});setConfirmed(false)}}/>
       {grading_policy&&grading_policy.categories.length>0&&<section className="panel">
@@ -407,7 +403,8 @@ function Flow({offering,draft,published,initialStep,warnings,onChanged,onFinishe
         <p className="muted">LearnSync never guesses percentages: the policy takes effect when you publish.</p></section>}</>}
 
     {step==='plan'&&<section className="panel"><h3>Plan your assessments <span className="optional-label">Optional</span></h3>
-      <p className="muted">How many of each will you give? They are created as drafts with the right grading category and period, so the subject looks complete now. You fill in the details later.</p>
+      <p className="muted">Set draft counts by period; fill in assessment details later.</p>
+      {plan.some(item=>item.category_key===null)&&<p className="warn" role="status">Some planned drafts have no grading category selected. Assign one in each assessment editor before grading.</p>}
       {!grading_policy&&<p className="warn" role="status">No grading policy yet, so the drafts will have no category. Set grading up in the previous step for better results.</p>}
       {(existing.data?.length??0)>0&&<p className="muted" role="status">This subject already has {existing.data!.length} assessment{existing.data!.length===1?'':'s'}. New drafts are added to them.</p>}
       <div className="actions"><button type="button" disabled={plan.length===0} onClick={()=>setCounts(EMPTY_COUNTS)}>Clear counts</button></div>
@@ -426,7 +423,9 @@ function Flow({offering,draft,published,initialStep,warnings,onChanged,onFinishe
     {step==='review'&&<>
       <section className="panel"><h3>Review</h3><ul className="rows">
         <li><strong>Outline</strong><span className="muted">{outline.chapters.filter(c=>c.title.trim()).length} chapter{outline.chapters.length===1?'':'s'}, {topics} topic{topics===1?'':'s'}</span></li>
-        <li><strong>Grading</strong><span className="muted">{grading_policy&&grading_policy.categories.length>0?grading_policy.categories.map(c=>`${c.label} ${c.weight}%`).join(' · '):'No grading policy yet. Grades cannot be calculated until you add one.'}</span></li>
+        <li><strong>Grading</strong><span className="muted">{grading_policy&&grading_policy.categories.length>0
+          ?`${grading_policy.categories.map(c=>`${c.label} ${c.weight}%`).join(' · ')} · Attendance: ${grading_policy.categories.find(category=>category.key===attendanceCategoryKey)?.label??'not included'}`
+          :'No grading policy yet. Grades cannot be calculated until you add one.'}</span></li>
         <li><strong>Planned assessments</strong><span className="muted">{planned>0?`${planned} created in this guide`:'None created in this guide'}{(existing.data?.length??0)>0?` (${existing.data!.length} in the subject)`:''}</span></li>
         <li><strong>Class days</strong><span className="muted">{days===0?'Not set':DAYS.filter((_,i)=>(days&(1<<i))!==0).join(', ')}</span></li></ul></section>
       <OutlineView outline={outline} policy={grading_policy}/>

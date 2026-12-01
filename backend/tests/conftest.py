@@ -1,4 +1,5 @@
 import os
+from datetime import UTC, date, datetime
 from pathlib import Path
 from uuid import UUID
 
@@ -26,7 +27,7 @@ from app.db import Base, SessionLocal
 from app.features.accounts import commands
 from app.features.accounts.models import Account, now
 from app.main import app
-from app.security import _limits, passwords
+from app.security import passwords
 
 
 @pytest.fixture(scope="session", autouse=True)
@@ -52,7 +53,6 @@ def db():
         for table in reversed(Base.metadata.sorted_tables):
             session.execute(delete(table))
         session.commit()
-        _limits.clear()
         yield session
         session.rollback()
 
@@ -99,14 +99,33 @@ def world(db, actors):
     faculty = actors[1]
     s1 = make_account(db, "s1@example.com", "student", "S-1")
     s2 = make_account(db, "s2@example.com", "student", "S-2")
+    today = datetime.now(UTC).date()
+    if today.month <= 6:
+        start_year, end_year = today.year - 1, today.year
+        year_start = date(start_year, 1, 1)
+        year_end = date(end_year, 12, 31)
+        terms = [{"name": "First Semester", "sequence": 1,
+                  "start_date": date(end_year, 1, 1).isoformat(),
+                  "end_date": date(end_year, 6, 30).isoformat()},
+                 {"name": "Second Semester", "sequence": 2,
+                  "start_date": date(end_year, 7, 1).isoformat(),
+                  "end_date": year_end.isoformat()}]
+    else:
+        start_year, end_year = today.year, today.year + 1
+        year_start = date(start_year, 1, 1)
+        year_end = date(end_year, 12, 31)
+        terms = [{"name": "First Semester", "sequence": 1,
+                  "start_date": date(start_year, 7, 1).isoformat(),
+                  "end_date": date(start_year, 12, 31).isoformat()},
+                 {"name": "Second Semester", "sequence": 2,
+                  "start_date": date(end_year, 1, 1).isoformat(),
+                  "end_date": date(end_year, 6, 30).isoformat()}]
     year = admin.post("/api/school-years", {
-        "label": "2026-2027", "start_date": "2026-06-01", "end_date": "2027-04-30",
-        "terms": [{"name": "First Semester", "sequence": 1, "start_date": "2026-06-01",
-                   "end_date": "2026-10-31"},
-                  {"name": "Second Semester", "sequence": 2, "start_date": "2026-11-01",
-                   "end_date": "2027-04-30"}]}).json()
-    term = year["terms"][0]
-    next_term = year["terms"][1]
+        "label": f"{start_year}-{end_year}", "start_date": year_start.isoformat(),
+        "end_date": year_end.isoformat(), "terms": terms}).json()
+    term = next(item for item in year["terms"]
+                if item["start_date"] <= today.isoformat() <= item["end_date"])
+    next_term = next(item for item in year["terms"] if item["id"] != term["id"])
     assert admin.post(f"/api/terms/{term['id']}/schedule").status_code == 200
     assert admin.post(f"/api/terms/{term['id']}/activate").status_code == 200
     subject = admin.post("/api/subjects", {

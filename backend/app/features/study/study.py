@@ -298,7 +298,7 @@ def send(db, student, offering_id, conversation_id, text, client_message_id, sel
     user, reply = existing_pair(db, conversation, client_message_id)
     if reply:                                       # a retry of something already answered
         return message_view(user), message_view(reply)
-    rate_limit(("ai_chat", str(student.id)), settings().ai_messages_per_minute)
+    rate_limit(db, ("ai_chat", str(student.id)), settings().ai_messages_per_minute)
     if selected_item_id:
         chosen = valid_item(db, offering, enrollment, selected_item_id)
         if action:                                  # the message is built from the lesson's title, not typed or searched

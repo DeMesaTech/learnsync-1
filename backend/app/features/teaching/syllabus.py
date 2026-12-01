@@ -10,7 +10,10 @@ from app.features.academics.models import OfferingSection, Subject
 from app.features.accounts.commands import audit
 from app.features.accounts.models import now
 from app.features.assessments.models import AttendanceMark, AttendanceSession
-from app.features.assessments.policy import assessments_outside_policy
+from app.features.assessments.policy import (
+    assessments_outside_policy,
+    attendance_category_key,
+)
 from app.features.assessments.reviews import flag_review
 from app.features.files.models import StoredFile
 from app.features.files.storage import path_of, save_upload
@@ -111,7 +114,8 @@ def save_draft(db, actor, offering, data):
     draft.outline = data.outline.model_dump(mode="json")
     if data.grading_policy:
         policy = data.grading_policy.model_dump(mode="json")
-        for field in ("online_quiz_categories", "activity_categories", "attendance_max_points",
+        for field in ("online_quiz_categories", "activity_categories", "attendance_category_key",
+                      "attendance_max_points",
                       "attendance_late_points", "attendance_excused_points"):
             if field not in data.grading_policy.model_fields_set:
                 policy.pop(field)
@@ -163,12 +167,20 @@ def policy_errors(policy):
     if not policy:
         return []
     errors = []
+    policy_data = policy
     policy = GradingPolicy.model_validate(policy)
     category_keys = {category.key for category in policy.categories}
     for label, keys in (("online quizzes", policy.online_quiz_categories),
                         ("activities", policy.activity_categories)):
         if keys is not None and any(key not in category_keys or key == "attendance" for key in keys):
             errors.append(f"Choose existing, non-attendance categories for {label}.")
+    attendance_key = attendance_category_key(policy_data)
+    if attendance_key is not None and attendance_key not in category_keys:
+        errors.append("Choose an existing grading category for attendance.")
+    if attendance_key != "attendance" and any(
+            category.key == "attendance" and category.weight > 0 for category in policy.categories):
+        errors.append("Set the Attendance category weight to 0 or remove it when attendance is "
+                      "assigned elsewhere or excluded.")
     if any(not c.label.strip() for c in policy.categories):
         errors.append("Name every grading category.")
     if len({c.key for c in policy.categories}) != len(policy.categories) \
@@ -292,7 +304,8 @@ def student_view(db, offering, enrollment):
     if not published:
         return {"published": None, "covered": []}
     covered = coverage_rows(db, offering.id, enrollment.section_id)
-    return {"published": {"version": published.version, "published_at": published.published_at,
+    return {"published": {"id": published.id, "version": published.version,
+                          "published_at": published.published_at,
                           "outline": published.outline,
                           "grading_policy": published.grading_policy},
             "covered": [{"node_id": c["node_id"], "covered_on": c["covered_on"]}

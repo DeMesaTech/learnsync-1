@@ -34,12 +34,18 @@ button,
   padding: 9px 15px;
   cursor: pointer;
   text-decoration: none;
-  display: inline-block
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  line-height: 1.25;
+  max-width: 100%
 }
 
-button:disabled {
+button:disabled,
+.button[aria-disabled="true"] {
   opacity: .55;
-  cursor: default
+  cursor: not-allowed
 }
 
 .primary {
@@ -48,16 +54,51 @@ button:disabled {
   border-color: transparent
 }
 
+:where(button:not(.primary):not(.danger):not(.linklike):not([aria-disabled="true"]), .button:not(.primary):not(.danger):not(.linklike):not([aria-disabled="true"])):hover:not(:disabled) {
+  border-color: var(--action);
+  background: var(--surface-alt)
+}
+
+:where(button.primary, .button.primary):hover:not(:disabled):not([aria-disabled="true"]) {
+  filter: brightness(.96)
+}
+
 input,
 select,
 textarea {
   width: 100%;
+  min-width: 0;
+  max-width: 34rem;
   padding: 10px;
   border: 1px solid var(--border);
   border-radius: 8px;
   background: var(--surface);
   color: var(--text);
   min-height: 44px
+}
+
+select {
+  max-width: 28rem
+}
+
+input[type="number"] {
+  max-width: 10rem
+}
+
+input[type="date"],
+input[type="datetime-local"],
+input[type="time"] {
+  max-width: 18rem
+}
+
+input[type="checkbox"],
+input[type="radio"] {
+  width: 18px;
+  min-width: 18px;
+  height: 18px;
+  min-height: 18px;
+  padding: 0;
+  accent-color: var(--action)
 }
 
 input[aria-invalid="true"],
@@ -105,12 +146,15 @@ textarea[aria-invalid="true"] {
 
 label {
   display: grid;
-  gap: 6px;
-  margin: 16px 0
+  min-width: 0;
+  gap: 5px;
+  margin: 10px 0
 }
 
 textarea {
-  min-height: 100px
+  max-width: 100%;
+  min-height: 100px;
+  resize: vertical
 }
 
 h1 {
@@ -132,6 +176,12 @@ p {
   color: var(--muted)
 }
 
+p.muted {
+  font-size: .875rem;
+  line-height: 1.35;
+  margin-bottom: 6px
+}
+
 .eyebrow {
   text-transform: uppercase;
   letter-spacing: .1em;
@@ -142,10 +192,10 @@ p {
 
 .panel {
   background: var(--surface);
-  padding: 22px;
+  padding: 18px;
   border: 1px solid var(--border);
   border-radius: var(--radius);
-  margin-bottom: 16px
+  margin-bottom: 14px
 }
 
 .error {
@@ -252,7 +302,7 @@ p {
 }
 
 .content {
-  padding: 24px 18px;
+  padding: 20px 16px;
   max-width: 1440px;
   min-width: 0
 }
@@ -263,7 +313,7 @@ p {
   justify-content: space-between;
   align-items: center;
   flex-wrap: wrap;
-  margin-bottom: 24px
+  margin-bottom: 20px
 }
 
 .scores-toolbar {
@@ -338,7 +388,7 @@ select {
   gap: 8px;
   align-items: center;
   flex-wrap: wrap;
-  margin: 16px 0
+  margin: 12px 0
 }
 
 .scores-table-tools {
@@ -574,7 +624,7 @@ dialog .actions {
 .auth-password-field {
   display: grid;
   gap: 6px;
-  margin: 16px 0;
+  margin: 12px 0;
 }
 
 .auth-password {
@@ -645,8 +695,8 @@ dialog.ai-quiz-dialog {
   position: sticky;
   bottom: -24px;
   z-index: 3;
-  margin: 16px -22px -22px;
-  padding: 12px 22px;
+  margin: 16px -18px -18px;
+  padding: 12px 18px;
   background: var(--surface);
   border-top: 1px solid var(--border)
 }
@@ -1211,7 +1261,8 @@ h3 {
 fieldset {
   border: 1px solid var(--border);
   border-radius: 10px;
-  margin: 16px 0;
+  min-width: 0;
+  margin: 12px 0;
   padding: 8px 14px
 }
 
@@ -1451,7 +1502,7 @@ code {
 
 @media(min-width:640px) {
   .grid-2 {
-    grid-template-columns: 1fr 1fr
+    grid-template-columns: repeat(2, minmax(0, 1fr))
   }
 
   .cards {
@@ -2206,12 +2257,12 @@ code {
 
 .section-dialog-form {
   display: grid;
-  gap: 20px
+  gap: 12px
 }
 
 .section-dialog-form > label {
   display: grid;
-  gap: 8px;
+  gap: 6px;
   margin: 0;
   font-weight: 650
 }
@@ -2312,7 +2363,7 @@ code {
   }
 
   .section-dialog-form {
-    gap: 16px
+    gap: 12px
   }
 
   .student-section-filter {

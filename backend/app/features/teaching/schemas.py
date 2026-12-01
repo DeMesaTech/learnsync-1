@@ -98,6 +98,7 @@ class GradingPolicy(BaseModel):
     periods: list[GradingPeriod] = Field(default_factory=list, max_length=2)
     online_quiz_categories: list[str] | None = Field(default=None, max_length=10)
     activity_categories: list[str] | None = Field(default=None, max_length=10)
+    attendance_category_key: str | None = Field(default=None, min_length=1, max_length=40)
     transmutation: Literal["raw", "transmuted"] = "raw"
     passing: float = Field(default=75, ge=0, le=100)
     late_attendance_fraction: float = Field(default=0.5, ge=0, le=1)

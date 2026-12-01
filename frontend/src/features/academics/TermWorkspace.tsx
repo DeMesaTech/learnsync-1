@@ -1019,7 +1019,7 @@ function OfferingDialog({sections,colleges,subject,offering,onClose,onAddAnother
         <p className="bulk-assignment-count">{chosen.length} section{chosen.length===1?'':'s'} selected</p>
       </article>
     </section>
-    <p className="muted">A subject placed in a year and semester only accepts matching sections. Use an enrollment exception for irregular students.</p>
+    <p className="muted" title="A subject placed in a year and semester only accepts matching sections. Use an enrollment exception for irregular students.">Year/semester placements restrict eligible sections.</p>
     {error&&<p role="alert">{error}</p>}
     {needsOverride&&<label>Reason for an off-semester placement (kept in the audit history)<textarea name="override_reason" minLength={3} maxLength={1000} required/></label>}
     <div className="actions">
@@ -1240,7 +1240,7 @@ function BulkAssignDialog({termId,termSequence,termLabel,sections,existing,initi
       <strong>{selectedSubjectCount} subject{selectedSubjectCount===1?'':'s'} selected</strong>
       <strong>{offeringsCount} section assignment{offeringsCount===1?'':'s'} across {selectedSubjectCount} subject{selectedSubjectCount===1?'':'s'}</strong>
     </div>
-    <p className="muted">Before saving, LearnSync checks for duplicate assignments, unavailable offerings, and sections already assigned to another faculty member. Subjects with a year-level placement only show sections for that year; an off-semester placement requires a reason. Nothing is saved unless every selected assignment is valid.</p>
+    <p className="muted" title="Before saving, LearnSync checks for duplicate assignments, unavailable offerings, and sections already assigned to another faculty member. Subjects with a year-level placement only show sections for that year; an off-semester placement requires a reason. Nothing is saved unless every selected assignment is valid.">Assignments save only when all selected choices pass validation.</p>
     {error&&<p role="alert">{error}</p>}
     <div className="actions"><button type="button" onClick={onClose}>Cancel</button><button className="primary" disabled={!ready||busy||subjects.isError||faculty.isError||colleges.isError}>{busy?'Assigning…':'Assign all'}</button></div>
   </form></Dialog>;

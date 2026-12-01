@@ -41,8 +41,16 @@ def apply_score(db, actor, offering, assessment, student_id, data, submission_id
         fail(422, "student_invalid", "Choose a currently enrolled student this assessment "
                                      "applies to.")
     if assessment.kind == "online_quiz":
-        fail(409, "auto_scored", "Online quizzes are auto-scored from submitted attempts; "
-                                "faculty cannot enter scores manually.")
+        attempt = db.scalar(select(QuizAttempt).where(
+            QuizAttempt.assessment_id == assessment.id,
+            QuizAttempt.student_id == student_id,
+        ).order_by(QuizAttempt.attempt_number.desc()).limit(1))
+        if attempt and attempt.state == "in_progress":
+            fail(409, "attempt_open",
+                 "Close the open attempt before recording an online quiz score.")
+        if attempt and attempt.state == "submitted":
+            fail(422, "use_correction",
+                 "Submitted online quiz answers must be corrected on the question-answer page.")
     if data.score is not None and Decimal(data.score) > Decimal(rev.max_points):
         fail(422, "score_exceeds_max", f"The score cannot be above {rev.max_points}.")
     row = score_row(db, assessment.id, student_id, create=True)

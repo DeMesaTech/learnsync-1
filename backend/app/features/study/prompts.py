@@ -93,8 +93,11 @@ def clean_analogy(value):
 def source_block(rows):
     parts = []
     for n, row in enumerate(rows, start=1):
-        where = f" ({row.locator})" if row.locator else ""
-        parts.append(f"[S{n}] {row.title}{where}\n{row.text}")
+        title = row.get("title", "") if isinstance(row, dict) else getattr(row, "title", "")
+        locator = row.get("locator") if isinstance(row, dict) else getattr(row, "locator", None)
+        text = row.get("text", "") if isinstance(row, dict) else getattr(row, "text", "")
+        where = f" ({locator})" if locator else ""
+        parts.append(f"[S{n}] {title}{where}\n{text}")
     return "\n\n".join(parts) if parts else "(no sources matched this question)"
 
 

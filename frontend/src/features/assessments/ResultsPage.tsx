@@ -22,6 +22,6 @@ export function ResultsPage(){
       <section className="panel"><div className="table-wrap" role="region" aria-label="Released results" tabIndex={0}><table>
         <thead><tr><th>Assessment</th><th>Score</th><th>Feedback</th><th>Released</th></tr></thead>
         <tbody>{results.map(r=><tr key={r.assessment_id}><td>{r.title}</td><td>{fmt(r.score)} / {fmt(r.max_points)}</td><td className="pre">{r.feedback}</td><td>{when(r.released_at)}{r.release_number>1?' (updated)':''}</td></tr>)}</tbody></table></div></section>}
-    <p className="muted">Grades are calculated by your teacher from your released and unreleased work, so a grade can include scores you have not seen yet.</p>
+    <p className="muted" title="Grades are calculated by your teacher from your released and unreleased work, so a grade can include scores you have not seen yet.">Grades may include scores you have not seen yet.</p>
   </>;
 }

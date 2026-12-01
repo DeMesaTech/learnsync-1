@@ -655,6 +655,7 @@ Syllabus JSON contains:
 - Teaching schedule/week information.
 - Grading policy.
 - Grading policy category allowlists for online quizzes and activities; assessment editors may select only categories allowed for that type.
+- Attendance can be assigned to one grading-policy category. Attendance points pool with assessment points in that category, and its configured weight applies once. For legacy policies with no assignment field, use the `attendance` category when present; an explicit null means attendance is not included in the weighted grade.
 
 Stable node UUIDs survive reordering and renaming. They are not array indexes.
 
@@ -784,7 +785,7 @@ course grade =
 
 Rules:
 
-- Base categories: attendance, quiz, activity, exam.
+- Common categories: attendance, quiz, activity, exam; policies may omit attendance or assign its points to another configured category.
 - Midterm and Finals.
 - Category weights total 100%.
 - Period shares total 100%.
@@ -805,6 +806,8 @@ Participation/recitation normally uses named activity-category entries. If a syl
 
 Attendance:
 
+- Faculty chooses one grading category for attendance. Pool attendance earned/possible points with assessment earned/possible points in that category before applying the category weight. If attendance is moved away from the reserved `attendance` key, its old positive weight must be removed or rebalanced before publishing.
+- Legacy policies without `attendance_category_key` continue using the `attendance` category when present. New explicit null assignments exclude attendance from weighted grade calculation; recorded dates remain available in attendance and read-only Gradebook views.
 - Each attendance date has a configured maximum; Present earns that maximum and Absent earns 0.
 - Late earns a fixed point value configured by the grading policy.
 - Excused earns its configured point value and counts toward possible points; new policies default to full credit. Leaving the value unset excludes excused days, preserving older policy behavior.

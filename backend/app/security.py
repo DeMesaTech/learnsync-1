@@ -1,44 +1,57 @@
 import hashlib
 import secrets
-from collections import defaultdict, deque
 from datetime import timedelta
-from threading import Lock
-from time import monotonic
 
 from fastapi import Depends, Request, Response
 from pwdlib import PasswordHash
-from sqlalchemy import select
+from sqlalchemy import select, text
 from sqlalchemy.orm import Session
 
 from .config import settings
 from .db import get_db
 from .errors import fail
-from .features.accounts.models import Account, AuthSession, now
+from .features.accounts.models import Account, AuthSession, RateLimitEntry, now
 
 passwords = PasswordHash.recommended()
 _dummy_hash = passwords.hash("a-dummy-password-for-timing")
-# ponytail: single-process pilot limiter; use shared storage before running multiple workers.
-_limits = defaultdict(deque)
-_limit_lock = Lock()
+
+
+class _TestLimitReset:
+    def clear(self):
+        from sqlalchemy import delete
+
+        from .db import SessionLocal
+        with SessionLocal() as db:
+            db.execute(delete(RateLimitEntry))
+            db.commit()
+
+
+_limits = _TestLimitReset()
 
 
 def digest(value):
     return hashlib.sha256(value.encode()).hexdigest()
 
 
-def rate_limit(key, limit=5):
-    stamp = monotonic()
-    with _limit_lock:
-        bucket = _limits[key]
-        while bucket and bucket[0] < stamp - 60:
-            bucket.popleft()
-        if len(bucket) >= limit:
-            fail(429, "rate_limited", "Please wait a minute and try again.")
-        bucket.append(stamp)
-        if len(_limits) > 10000:
-            for old_key in list(_limits):
-                if not _limits[old_key] or _limits[old_key][-1] < stamp - 60:
-                    del _limits[old_key]
+def rate_limit(db: Session, key, limit=5):
+    raw_key = ":".join(str(part) for part in key) if isinstance(key, tuple) else str(key)
+    raw_key = raw_key[:200]
+    db.execute(text("SELECT pg_advisory_xact_lock(hashtextextended(:k, 0))"), {"k": raw_key})
+    entry = db.scalar(select(RateLimitEntry).where(RateLimitEntry.key == raw_key).with_for_update())
+    stamp = now()
+    if not entry or entry.window_start + timedelta(seconds=60) <= stamp:
+        if entry:
+            db.delete(entry)
+            db.flush()
+        entry = RateLimitEntry(key=raw_key, window_start=stamp, count=1)
+        db.add(entry)
+        db.commit()
+        return
+    if entry.count >= limit:
+        db.commit()
+        fail(429, "rate_limited", "Please wait a minute and try again.")
+    entry.count += 1
+    db.commit()
 
 
 def verify_password(value, stored):

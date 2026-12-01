@@ -40,7 +40,7 @@ admin = require_role("admin")
 def session_info(request: Request, response: Response, db: Session = Depends(get_db)):
     session = load_session(request, db)
     if not session:
-        rate_limit(("anonymous_session", request.client.host), 30)
+        rate_limit(db, ("anonymous_session", request.client.host), 30)
         session = new_session(db, response)
         db.commit()
     account = db.get(Account, session.account_id) if session.account_id else None
@@ -52,8 +52,8 @@ def session_info(request: Request, response: Response, db: Session = Depends(get
 def login(data: Login, request: Request, response: Response,
           session=Depends(csrf_session), db: Session = Depends(get_db)):
     email = str(data.email).lower()
-    rate_limit(("login_ip", request.client.host))
-    rate_limit(("login_account", email))
+    rate_limit(db, ("login_ip", request.client.host))
+    rate_limit(db, ("login_account", email))
     account = db.scalar(select(Account).where(Account.email == email))
     if not verify_password(data.password, account.password_hash if account else None):
         fail(401, "login_invalid", "Email or password is incorrect.")
@@ -77,8 +77,8 @@ def logout(response: Response, session=Depends(csrf_session), db: Session = Depe
 def request_reset(data: EmailRequest, request: Request, session=Depends(csrf_session),
                   db: Session = Depends(get_db)):
     email = str(data.email).lower()
-    rate_limit(("reset_ip", request.client.host), 5)
-    rate_limit(("reset_account", email), 2)
+    rate_limit(db, ("reset_ip", request.client.host), 5)
+    rate_limit(db, ("reset_account", email), 2)
     account = db.scalar(select(Account).where(Account.email == email, Account.status == "active"))
     if account:
         token = commands.issue_token(db, account, "reset")
@@ -173,7 +173,7 @@ def resend(account_id: UUID, actor=Depends(admin), db: Session = Depends(get_db)
     account = db.get(Account, account_id)
     if not account or account.status == "inactive":
         fail(404, "not_found", "Active or invited account not found.")
-    rate_limit(("admin_send", str(account_id)), 2)
+    rate_limit(db, ("admin_send", str(account_id)), 2)
     purpose = "invite" if account.status == "invited" else "reset"
     token = commands.issue_token(db, account, purpose, actor)
     commands.send_link(account, token, purpose)

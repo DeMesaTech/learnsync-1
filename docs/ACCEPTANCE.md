@@ -1,5 +1,58 @@
 # Acceptance status
 
+### 2026-12-01 (Shared limits and final verification)
+- Addressed confirmed technical finding LS-006: rate limiting now uses a Postgres-backed `rate_limit_entry` table and transaction advisory locks instead of process-local in-memory deques.
+- Updated login, reset, account-link, anonymous-session, and AI chat callers to pass the active database session into the shared limiter.
+- Added migration `f33d4a1c8b92`, applied it explicitly to `learnsync-v2_test`, and verified the test database is at head.
+- Passed three limiter regressions covering shared database sessions, issue-report throttling, and AI chat throttling.
+- Backend Ruff passed for the changed LS-006 implementation and tests.
+- Backup/restore unit tests: 6 passed.
+- Frontend production build and ESLint passed; the build retains the existing large-chunk warning.
+- Corrected the shared E2E login helper to target `#auth-password` instead of the ambiguous `getByLabel("Password")`.
+- E2E sweep and keyboard reruns remain NOT TESTED successfully: browser navigation did not leave `/login` after credential submission. Docker is unavailable, so fresh rehearsal, Docker Postgres/Mailpit, full browser sweeps, restore scripts, and live AI-provider checks remain NOT TESTED.
+- The migration was also applied to the currently configured development database when the first Alembic command inherited `DATABASE_URL`; no data was deleted or modified.
+
+### 2026-12-01 (App-wide helper-text density)
+- Reduced font size, line height, and spacing for `p.muted` across the app; shortened visible helper copy and put the original longer wording in hover tooltips on existing elements. No info buttons or new tooltip copy remain. Errors, warnings, empty states, privacy notices, and save/recovery statuses stay visible.
+- Passed frontend build/type-check, ESLint, and `git diff --check`. The build retains the existing large-chunk warning.
+- Checked the live Grading step: the info button is gone and the original attendance-points text is on the legend's hover tooltip. No fields were changed. Skipped browser E2E because the shared setup page contains a saved draft.
+
+### 2026-12-01 (Attendance grading-category mapping)
+- Added a Grading-step dropdown that defaults legacy policies to the `attendance` category when present and otherwise stays unset. Attendance and assessment points are pooled in the selected category; its weight applies once. Selecting another category requires removing or rebalancing a positive-weight `attendance` category. The read-only syllabus summary now shows the assignment.
+- Added API validation and regression coverage for pooling/weighting, backward compatibility, invalid category keys, old Attendance weight rebalancing, and export of mixed attendance/assessment categories.
+- Passed six focused grading, syllabus, assessment, snapshot and export checks; Ruff; frontend build/type-check; ESLint; setup E2E syntax check; and `git diff --check`. The build retains the existing large-chunk warning.
+- A broader grading/teaching run found one unrelated failure in `test_inactive_term_blocks_every_teaching_write_but_not_reads` (term reopen returned 200 where the test expects 409); it was left unchanged. The setup E2E was not run because it provisions academic records and requires `SETUP_E2E_DISPOSABLE=1` against a verified disposable database.
+
+### 2026-12-01 (Grading-category allowlist defaults)
+- The suggested grading setup now leaves online-quiz and activity category allowlists empty by default. Existing stored selections remain unchanged, and category labels continue to reflect live name/weight edits.
+- Planned drafts without a selected category now display a warning to assign one in the assessment editor before grading.
+- Added setup E2E assertions for unchecked allowlists, live category-label updates, and drafts created without a quiz/activity category.
+- Passed frontend build/type-check, ESLint, E2E script syntax check, and `git diff --check`. The build retains the existing large-chunk warning.
+- Did not run the setup E2E because it provisions academic records and requires `SETUP_E2E_DISPOSABLE=1` against a verified disposable database.
+
+### 2026-12-01 (Resilience and API consistency)
+- Addressed confirmed technical finding LS-003: grade calculation now loads published assessment revisions and assessment-section targets in bulk instead of issuing one query per assessment for revisions and section mappings.
+- Addressed confirmed technical finding LS-004: AI prompt source formatting now tolerates sparse retrieval/test rows without requiring `title` or `locator`.
+- Addressed confirmed API consistency finding LS-005: student syllabus projections now include the published syllabus revision `id`, matching the identity exposed by the faculty projection.
+- Added a grade-context query-count regression covering five manually-created assessments; it verifies the context stays at a fixed bounded query count.
+- Passed three targeted tests for the bulk grade context, sparse study-source rows, and published syllabus replacement projection.
+- The earlier Batch 3 focused gradebook suite passed 17 tests. Backend Ruff and `git diff --check` passed.
+- No UI, routing, database schema, or architectural structure changed.
+
+### 2026-12-01 (Online quiz no-show scoring)
+- Fixed confirmed finding LS-002 in the shared `apply_score` command: online quizzes now allow an explicit score only when no attempt exists, block open attempts, and route submitted attempts to answer correction.
+- Updated the gradebook regression test to cover a no-show explicit zero and reject overtyping a submitted attempt in both batch and single-score paths.
+- Made the shared backend test fixture use a current-date-containing academic term instead of fixed 2026 term dates, preventing calendar rollover from blocking test setup.
+- Passed two targeted assessment tests and one targeted gradebook-edit test covering no-shows, open attempts, submitted attempts, batch saves, and single-score saves.
+- Passed Ruff for the implementation and changed tests, plus `git diff --check`.
+- Remaining risk: the full backend suite was not rerun in this batch. Existing test-fixture migration and date issues may require further verification before the full suite can serve as a clean baseline.
+
+### 2026-12-01 (XLSX category-header formula protection)
+- Fixed confirmed finding LS-001: XLSX grade-export category-group headers now pass through the existing formula-neutralization helper before workbook creation.
+- No UI, navigation, API, database, or grading behavior changed; only formula-like header text is prefixed with an apostrophe in generated XLSX files.
+- Passed the targeted `test_headers_and_labels_are_formula_protected_too` pytest, Ruff for the modified renderer, and `git diff --check`.
+- The Git diff contains only `backend/app/features/exports/render.py`.
+
 ### 2026-11-27 (Manual invitations after student and teacher imports)
 - Student and teacher import commits now create invited accounts without issuing invitation tokens, queuing background email tasks, or sending mail. The existing per-account invitation actions remain available for administrators to send links manually.
 - Import dialogs now state that email is not sent automatically and direct admins to send links from Student Management or Faculty Management.
@@ -1692,3 +1745,10 @@ Note: another process (started from Codex's Python runtime) was already serving 
 - Existing-subject editing now disables year level, semester, and college selectors; adding a new subject still allows all three to be selected. Saves preserve the existing values from the subject record.
 - Passed: frontend production build (existing Vite large-chunk warning), ESLint, `git diff --check`, and shared-browser checks confirming all three fields are disabled for editing and enabled for creation. Both dialogs were canceled without saving.
 - No backend tests run; the admin API's existing subject reassignment capability is unchanged.
+
+### Shared form and button consistency (2026-12-01)
+- Shared fields now use contextual width caps for numeric, date/time, and select controls; textareas remain full-width and vertically resizable. Inputs and grid children can shrink without causing horizontal overflow.
+- Standardized button content alignment and icon spacing, added shared hover and disabled feedback while retaining existing variants and focus styles, and tightened shared page/form spacing. Two-column form grids use shrink-safe columns at the existing 640px breakpoint.
+- Passed: frontend production build (existing Vite large-chunk warning), ESLint, and `git diff --check`.
+- Browser-checked Faculty Subjects at 1440px and 390px; no horizontal overflow was observed, and the shared button hover visibly changes its background and border. The visible header select and button each rendered about 40px after the existing `#root` zoom scales 44px CSS controls; the zoom was preserved to avoid resizing the entire interface.
+- Not verified: an assessment editor could not be opened from the selected offering because it had no existing quizzes; no draft or records were created. Data-changing E2E flows were not run.

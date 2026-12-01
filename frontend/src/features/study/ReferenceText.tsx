@@ -16,7 +16,7 @@ export function ReferenceText({base,disabled,beforeFetch}:{base:string;disabled:
   const fetchText=()=>run(async()=>{if(!await beforeFetch())throw new Error('Resolve the save problem above first.');await post(`${base}/reference/extract`,{})},'Text fetched. Read it, fix anything wrong, then approve it.');
   const save=(approve:boolean)=>run(()=>send('PUT',`${base}/reference/snapshot`,{text,approve}),approve?'Approved. It becomes searchable for study help when you publish this link.':'Text saved as a draft. Students cannot use it until you approve it.');
   return <section className="panel"><h3>Text for study help</h3>
-    <p className="muted">Study help never reads a link by itself. Fetch the page text or paste your own, check it, and approve it. Approved text is used only after you publish, and changing the link address clears it.</p>
+    <p className="muted" title="Study help never reads a link by itself. Fetch the page text or paste your own, check it, and approve it. Approved text is used only after you publish, and changing the link address clears it.">Review and approve link text before it becomes available to study help.</p>
     {query.isPending?<p>Loading…</p>:<>
       <p>Status: <strong>{!snap?'No text yet':snap.status==='approved'?'Approved':'Fetched, not approved'}</strong>{snap&&<span className="muted"> · {snap.method==='manual'?'pasted by you':'fetched from the link'}</span>}</p>
       <div className="actions"><button type="button" disabled={disabled||busy} onClick={fetchText}>Fetch text from the link</button></div>

@@ -38,6 +38,18 @@ try{
   await act(()=>page.getByRole('button',{name:'Use the starter outline'}).click());
   await act(()=>page.getByRole('button',{name:'Next'}).click());
   await act(()=>page.getByRole('button',{name:'Use this suggestion'}).click());
+  const allowlists=page.locator('fieldset.grading-category-allowlist input[type="checkbox"]');
+  check('the suggested grading setup leaves assessment category allowlists unchecked',
+    await allowlists.count()>0&&await allowlists.evaluateAll(inputs=>inputs.every(input=>!input.checked)));
+  const attendanceCategory=page.getByLabel('Attendance grading category');
+  check('the Attendance category is selected by default when it exists',
+    await attendanceCategory.inputValue()==='attendance');
+  const weights=page.locator('fieldset').filter({has:page.locator('legend:text-is("Category weights")')});
+  await act(()=>weights.getByLabel('Category name').nth(1).fill('Quizzes updated'));
+  check('assessment category labels follow grading-category edits',
+    await page.getByLabel('Quizzes updated (25%)').count()===1);
+  check('the attendance selector follows grading-category edits',
+    (await attendanceCategory.locator('option').allTextContents()).includes('Quizzes updated (25%)'));
   check('Next is blocked until the weights are confirmed',await page.getByRole('button',{name:'Next'}).isDisabled());
   await act(()=>page.getByRole('checkbox',{name:/confirm them for this subject/}).check());
   await act(()=>page.getByRole('button',{name:'Next'}).click());
@@ -56,7 +68,12 @@ try{
   const syllabus=(await call(page,'GET',`/teach/offerings/${first}/syllabus`)).data;
   check('the syllabus is published with the confirmed policy',!!syllabus.published&&syllabus.published.grading_policy.categories.length===4);
   const planned=(await call(page,'GET',`/teach/offerings/${first}/assessments`)).data;
-  check('8 hidden drafts were planned with their category and period',planned.length===8&&planned.every(a=>a.published===null&&a.draft.category_key&&a.draft.period),String(planned.length));
+  const quizzesAndActivities=planned.filter(a=>a.kind==='online_quiz'||a.kind==='activity');
+  const exams=planned.filter(a=>a.kind==='exam');
+  check('8 hidden drafts were planned with empty quiz/activity categories and exam categories',
+    planned.length===8&&planned.every(a=>a.published===null&&a.draft.period)
+      &&quizzesAndActivities.length===6&&quizzesAndActivities.every(a=>a.draft.category_key===null)
+      &&exams.length===2&&exams.every(a=>a.draft.category_key==='exam'),String(planned.length));
   check('the class days were saved (Mon, Wed, Fri)',(await call(page,'GET',`/offerings/${first}`)).data.meeting_days===21);
   const student=await newPage(browser,{state:S});await student.goto('/student');await student.waitForLoadState('networkidle');
   const todo=(await call(student,'GET','/dashboard/student/todo')).data;

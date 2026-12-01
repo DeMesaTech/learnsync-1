@@ -2,7 +2,7 @@
 from datetime import datetime
 
 from helpers import Api, make_account
-from test_assessments import make_manual, make_quiz
+from test_assessments import make_manual, make_quiz, start, submit
 
 from app.features.assessments.models import GradePublication
 
@@ -316,17 +316,23 @@ def test_invalid_cells_are_named_and_save_nothing(graded):
     assert unknown.status_code == 409 and "not found" in next(iter(unknown.json()["error"]["field_errors"].values())).lower()
 
 
-def test_online_quizzes_cannot_be_scored_manually(graded):
+def test_online_quiz_manual_scores_only_apply_to_no_shows(graded):
     c = graded
     quiz = make_quiz(c, title="Quiz 1", category_key="quiz", period="midterm")
     s1 = c["students"][0]
+    no_show = c["fac"].put(url(c, "/gradebook/scores"), {
+        "cells": [cell(c, quiz["aid"], s1, "0", None)]})
+    assert no_show.status_code == 200
+
+    attempt = start(c["st1"], c, quiz["aid"]).json()
+    submit(c["st1"], c, attempt["id"])
     refused = c["fac"].put(url(c, "/gradebook/scores"), {
         "cells": [cell(c, quiz["aid"], s1, "1", None)]})
     assert refused.status_code == 409
-    assert "auto-scored" in next(iter(refused.json()["error"]["field_errors"].values()))
+    assert "corrected" in next(iter(refused.json()["error"]["field_errors"].values()))
     single = c["fac"].put(url(c, f"/assessments/{quiz['aid']}/scores/{s1.id}"), {
         "score": "1", "feedback": "", "expected_revision": None})
-    assert single.status_code == 409 and single.json()["error"]["code"] == "auto_scored"
+    assert single.status_code == 422 and single.json()["error"]["code"] == "use_correction"
 
 
 def test_only_the_teacher_can_batch_edit_and_limits_apply(db, graded):

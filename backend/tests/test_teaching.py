@@ -194,6 +194,41 @@ def test_syllabus_category_allowlists_must_reference_usable_categories(course):
     assert refused.json()["error"]["message"].count("existing, non-attendance categories") == 2
 
 
+def test_attendance_category_mapping_requires_a_valid_target_and_rebalanced_weight(course):
+    fac = course["fac"]
+    outline, _, _ = make_outline()
+    draft = fac.post(t(course, "/syllabus/draft")).json()
+    policy = {
+        "categories": [{"key": "quiz", "label": "Quizzes", "weight": 50},
+                       {"key": "attendance", "label": "Attendance", "weight": 50}],
+        "periods": [{"key": "midterm", "label": "Midterm", "share": 50},
+                    {"key": "finals", "label": "Finals", "share": 50}],
+        "attendance_category_key": "quiz",
+    }
+    saved = fac.put(t(course, "/syllabus/draft"), {
+        "expected_counter": draft["counter"], "outline": outline, "grading_policy": policy})
+    refused = fac.post(t(course, "/syllabus/draft/publish"), {
+        "expected_counter": saved.json()["counter"]})
+    assert refused.status_code == 422
+    assert "Attendance category weight to 0 or remove it" in refused.json()["error"]["message"]
+
+    policy["categories"] = [{"key": "quiz", "label": "Quizzes", "weight": 100}]
+    policy["attendance_category_key"] = "missing"
+    saved = fac.put(t(course, "/syllabus/draft"), {
+        "expected_counter": saved.json()["counter"], "outline": outline, "grading_policy": policy})
+    refused = fac.post(t(course, "/syllabus/draft/publish"), {
+        "expected_counter": saved.json()["counter"]})
+    assert refused.status_code == 422
+    assert "existing grading category for attendance" in refused.json()["error"]["message"]
+
+    policy["attendance_category_key"] = "quiz"
+    saved = fac.put(t(course, "/syllabus/draft"), {
+        "expected_counter": saved.json()["counter"], "outline": outline, "grading_policy": policy})
+    published = fac.post(t(course, "/syllabus/draft/publish"), {
+        "expected_counter": saved.json()["counter"]})
+    assert published.status_code == 200, published.text
+
+
 def test_outline_validation_rejects_duplicate_ids(course):
     fac = course["fac"]
     outline, chapter_id, _ = make_outline()

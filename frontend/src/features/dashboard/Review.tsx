@@ -23,7 +23,7 @@ export function FacultyReview(){
   for(const w of visible){const g=groups.get(w.assessment_id)??{title:w.title,subject:w.subject,link:w.link,rows:[]};g.rows.push(w);groups.set(w.assessment_id,g)}
   return <>
     <div className="page-heading"><div><p className="eyebrow">All subjects</p><h1>To review</h1>
-      <p className="muted">Activity submissions waiting for a grade, oldest first. Quizzes score themselves and teacher-scored items are entered in the gradebook.</p></div></div>
+      <p className="muted" title="Activity submissions waiting for a grade, oldest first. Quizzes score themselves and teacher-scored items are entered in the gradebook.">Submissions waiting for grading, oldest first. Quizzes are auto-scored.</p></div></div>
     {sections.length>0&&<label>Section<select value={sectionId} onChange={e=>setSectionId(e.target.value)}>
       <option value="">All sections</option>{sections.map(s=><option key={s.id} value={s.id}>{s.name}</option>)}
     </select></label>}

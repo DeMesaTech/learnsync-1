@@ -78,7 +78,7 @@ function ExceptionDialog({offeringId,onClose,onDone}:{offeringId:string;onClose:
     catch(err){setError(errorText(err))}
   }
   return <Dialog title="Enrollment exception" onClose={onClose}><form onSubmit={submit}>
-    <p className="muted">Include an irregular student who belongs to another section, or exclude a regular student (for example credited subjects).</p>
+    <p className="muted" title="Include an irregular student who belongs to another section, or exclude a regular student (for example credited subjects).">For cross-section inclusion or credited subjects.</p>
     {student?<p><strong>{student.display_name}</strong> <button type="button" onClick={()=>setStudent(null)}>Change</button></p>:<>
       <label>Student<input type="search" value={search} onChange={e=>setSearch(e.target.value)} placeholder="Search by name or email"/></label>
       {results.data?.map(a=><div className="member-row" key={a.id}><span>{a.display_name} <span className="muted">{a.student_number}</span></span><button type="button" onClick={()=>setStudent(a)}>Choose</button></div>)}</>}

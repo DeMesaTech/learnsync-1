@@ -101,7 +101,7 @@ export function TeacherImport({colleges,onClose,onDone}:{colleges:College[];onCl
   }
 
   return <Dialog title="Import teachers" onClose={()=>busy?false:requestClose()} className="import-dialog" confirmOnClose={false}>
-    <p className="muted">Required columns: <code>email</code>, <code>first_name</code>, and <code>last_name</code>. <code>middle_name</code> and <code>suffix</code> are optional. LearnSync generates <code>display_name</code> from these fields; you do not need to include it. Legacy files with <code>email</code> and <code>display_name</code> are also supported. Edit the preview and save your changes to recheck validation before importing. Importing does not send email; send invitations manually from Faculty Management.</p>
+    <p className="muted" title="Required columns: email, first_name, and last_name. middle_name and suffix are optional. LearnSync generates display_name from these fields; you do not need to include it. Legacy files with email and display_name are also supported. Edit the preview and save your changes to recheck validation before importing. Importing does not send email; send invitations manually from Faculty Management.">CSV/XLSX: email, first name, and last name. Invitations are sent manually.</p>
     {!preview&&!result&&<section className="panel"><form onSubmit={submit}>
       <label>Teacher list<input name="file" type="file" required accept=".csv,.xlsx" disabled={busy}/></label>
       <button className="primary" disabled={busy}>{busy?'Checking…':'Preview import'}</button>

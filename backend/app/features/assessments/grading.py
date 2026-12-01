@@ -17,9 +17,9 @@ from app.features.accounts.commands import audit
 from app.features.accounts.models import Account, now
 from app.features.teaching.access import targeted
 
-from .definitions import revision
 from .models import (
     Assessment,
+    AssessmentRevision,
     AssessmentScore,
     AssessmentSection,
     AttendanceMark,
@@ -29,7 +29,7 @@ from .models import (
     QuizAttempt,
     ResultPublication,
 )
-from .policy import require_policy
+from .policy import attendance_category_key, require_policy
 
 CENT = Decimal("0.01")
 PERIODS = ("midterm", "finals")
@@ -77,15 +77,34 @@ class Context:
             select(Enrollment, Account).join(Account, Account.id == Enrollment.student_id)
             .where(Enrollment.offering_id == offering.id, Enrollment.status == "enrolled")
             .order_by(Account.display_name)).all()
-        self.assessments = []
-        for a in db.scalars(select(Assessment).where(Assessment.offering_id == offering.id,
-                                                     Assessment.archived.is_(False))
-                            .order_by(Assessment.created_at)):
-            rev = revision(db, a.id, "published")
-            if rev:
-                sections = set(db.scalars(select(AssessmentSection.section_id)
-                                          .where(AssessmentSection.assessment_id == a.id)))
-                self.assessments.append((a, rev, sections))
+        assessments = db.scalars(
+            select(Assessment).where(
+                Assessment.offering_id == offering.id,
+                Assessment.archived.is_(False),
+            ).order_by(Assessment.created_at)
+        ).all()
+        assessment_ids = [a.id for a in assessments]
+        revisions = {
+            rev.assessment_id: rev
+            for rev in db.scalars(
+                select(AssessmentRevision).where(
+                    AssessmentRevision.assessment_id.in_(assessment_ids),
+                    AssessmentRevision.state == "published",
+                )
+            ).all()
+        } if assessment_ids else {}
+        sections_by_assessment = {}
+        if assessment_ids:
+            for assessment_id, section_id in db.execute(
+                select(AssessmentSection.assessment_id, AssessmentSection.section_id).where(
+                    AssessmentSection.assessment_id.in_(assessment_ids)
+                )
+            ):
+                sections_by_assessment.setdefault(assessment_id, set()).add(section_id)
+        self.assessments = [
+            (a, revisions[a.id], sections_by_assessment.get(a.id, set()))
+            for a in assessments if a.id in revisions
+        ]
         self.scores = {(s.assessment_id, s.student_id): s for s in db.scalars(
             select(AssessmentScore).join(Assessment, Assessment.id == AssessmentScore.assessment_id)
             .where(Assessment.offering_id == offering.id))}
@@ -192,11 +211,34 @@ def assessment_category(ctx, enrollment, key, period):
             "possible": possible, "missing": [], "sources": sources}
 
 
+def category_with_attendance(ctx, enrollment, key, period):
+    assessment = assessment_category(ctx, enrollment, key, period)
+    attendance = attendance_category(ctx, enrollment, period)
+    infos = (assessment, attendance)
+    pending = [info for info in infos if info["status"] == "pending"]
+    if pending:
+        return {"status": "pending", "raw": None, "earned": None, "possible": None,
+                "missing": [message for info in pending for message in info["missing"]],
+                "sources": assessment["sources"] + attendance["sources"]}
+    available = [info for info in infos if info["status"] == "ok"]
+    if not available:
+        return {"status": "no_data", "raw": None, "earned": None, "possible": None,
+                "missing": [message for info in infos for message in info["missing"]],
+                "sources": assessment["sources"] + attendance["sources"]}
+    earned = sum((info["earned"] for info in available), Decimal(0))
+    possible = sum((info["possible"] for info in available), Decimal(0))
+    return {"status": "ok", "raw": earned / possible * 100, "earned": earned,
+            "possible": possible, "missing": [],
+            "sources": assessment["sources"] + attendance["sources"]}
+
+
 def period_result(ctx, enrollment, period):
     transmuted = ctx.policy.get("transmutation") == "transmuted"
+    attendance_key = attendance_category_key(ctx.policy)
     total, pending, categories = Decimal(0), [], []
     for cat in ctx.policy["categories"]:
-        info = (attendance_category(ctx, enrollment, period) if cat["key"] == "attendance"
+        info = (category_with_attendance(ctx, enrollment, cat["key"], period)
+                if cat["key"] == attendance_key
                 else assessment_category(ctx, enrollment, cat["key"], period))
         weight = D(cat["weight"])
         percent = None

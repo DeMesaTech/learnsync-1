@@ -65,7 +65,7 @@ export function GenerateDialog({offering,anchorNodeId,contextLabel,onClose,onCre
     {contextLabel&&<p className="eyebrow material-context-label">{contextLabel}</p>}
     <SimulatorNotice status={status.data}/>
     {unavailable&&<p className="warn" role="status">AI drafting is not set up on this server yet (no provider key). You can still write quizzes yourself.</p>}
-    <p className="muted">The text of the materials you choose is sent to the AI provider. No student names, grades or answers are sent. The result is only a <strong>draft</strong>: you must read every question and mark it reviewed before it can be published.</p>
+    <p className="muted" title="The text of the materials you choose is sent to the AI provider. No student names, grades or answers are sent. The result is only a draft: you must read every question and mark it reviewed before it can be published.">AI receives selected material text only. Review every question before publishing.</p>
     <label>Quiz title<input name="title" required maxLength={200} defaultValue="Practice quiz"/></label>
     <fieldset className="study-source-picker"><legend>Based on (published lessons and files with readable text)</legend>
       {items.isPending||syllabus.isPending?<p>Loading published materials and chapters…</p>:items.error?<p role="alert">{items.error.message}</p>:syllabus.error?<p role="alert">Could not load the syllabus chapters. Refresh and try again.</p>:sources.length===0?<p className="muted">Publish a lesson or a file with readable text first. Links need approved text, and scanned PDFs cannot be used.</p>:
@@ -97,7 +97,7 @@ export function GenerateDialog({offering,anchorNodeId,contextLabel,onClose,onCre
                   </div>
                 })}
               </div>
-              <p className="muted study-source-filter-help">Leave All chapters checked, or uncheck it to choose one or more chapters.</p>
+              <p className="muted study-source-filter-help">Select one or more chapters, or keep All chapters.</p>
             </fieldset>}
             <div className="study-source-selection-summary" aria-live="polite">
               <span>{chosen.length} {chosen.length===1?'material':'materials'} selected</span>

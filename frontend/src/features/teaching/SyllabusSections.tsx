@@ -1,7 +1,7 @@
 import {useRef,useState} from 'react';
 import {Pager} from '../../components/Pager';
 import {useUndo} from '../../components/undo';
-import {emptyChapter,newId,type Chapter,type Course,type GradingPolicy,type Outline} from './types';
+import {attendanceCategoryKeyForPolicy,emptyChapter,newId,type Chapter,type Course,type GradingPolicy,type Outline} from './types';
 
 type Change<T>=(next:T)=>void;
 const move=<T,>(list:T[],i:number,by:number)=>{const j=i+by;if(j<0||j>=list.length)return list;const copy=[...list];[copy[i],copy[j]]=[copy[j],copy[i]];return copy};
@@ -20,7 +20,7 @@ export function CourseStep({outline,onChange}:{outline:Outline;onChange:Change<O
     {text('description','Course description',5000)}{text('values','Values integration',1000)}
     {text('requirements','Classroom requirements',5000)}{text('references','References',10000)}
     {text('evaluation_note','Course evaluation (as written in your syllabus)',3000)}
-    <p className="muted">The evaluation text is informational. Set the weights used for grading in the Grading step.</p>
+    <p className="muted">Set grading weights in the Grading step.</p>
   </section>;
 }
 
@@ -49,7 +49,7 @@ export function ChaptersStep({outline,onChange}:{outline:Outline;onChange:Change
   const pageStart=(currentPage-1)*pageSize;
   const visibleChapters=outline.chapters.map((chapter,index)=>({chapter,index})).slice(pageStart,pageStart+pageSize);
   return <section><h2>Course coverage</h2>
-    <p className="muted">Chapters and topics keep a stable identity when you rename or reorder them, so lessons attached to a topic stay attached.</p>
+    <p className="muted" title="Chapters and topics keep a stable identity when you rename or reorder them, so lessons attached to a topic stay attached.">Renaming or reordering preserves lesson links.</p>
     {outline.chapters.length===0&&<p className="panel">No chapters yet. Add the first one below.</p>}
     {visibleChapters.map(({chapter:c,index:i})=><article className="panel" key={c.id}>
       <div className="page-heading"><h3>{c.is_intro?'Subject introduction':`Chapter ${outline.chapters.slice(0,i).filter(chapter=>!chapter.is_intro).length+1}`}</h3>
@@ -80,6 +80,11 @@ export function GradingStep({policy,onChange}:{policy:GradingPolicy|null;onChang
     <button type="button" className="primary" onClick={()=>onChange({categories:[],periods:[{key:'midterm',label:'Midterm',share:50},{key:'finals',label:'Finals',share:50}],online_quiz_categories:[],activity_categories:[],transmutation:'raw',passing:75,late_attendance_fraction:0.5,attendance_max_points:1,attendance_late_points:0.5,attendance_excused_points:1})}>Set up grading policy</button></section>;
   const total=policy.categories.reduce((a,c)=>a+Number(c.weight||0),0);
   const shares=policy.periods.reduce((a,p)=>a+Number(p.share||0),0);
+  const attendanceCategoryKey=attendanceCategoryKeyForPolicy(policy);
+  const attendanceCategoryNeedsRebalance=policy.categories.some(category=>
+    category.key==='attendance'&&category.weight>0&&attendanceCategoryKey!=='attendance');
+  const invalidAttendanceCategory=attendanceCategoryKey!==null
+    &&!policy.categories.some(category=>category.key===attendanceCategoryKey);
   const set=(patch:Partial<GradingPolicy>)=>onChange({...policy,...patch});
   const hasAttendancePointSettings=policy.attendance_max_points!==undefined||policy.attendance_late_points!==undefined||policy.attendance_excused_points!==undefined;
   const attendanceMaxValue=hasAttendancePointSettings?policy.attendance_max_points??'':1;
@@ -102,6 +107,8 @@ export function GradingStep({policy,onChange}:{policy:GradingPolicy|null;onChang
     ...(policy.categories.length===0?['Add at least one grading category.']:[]),
     ...(policy.categories.some(c=>!c.label.trim())?['Name every grading category.']:[]),
     ...(Math.abs(total-100)>0.01?['Category weights must total 100%.']:[]),
+    ...(invalidAttendanceCategory?['Choose an existing grading category for attendance.']:[]),
+    ...(attendanceCategoryNeedsRebalance?['Set the Attendance category weight to 0 or remove it when attendance is assigned elsewhere or excluded.']:[]),
     ...(policy.periods.length===0?['Add at least one grading period.']:[]),
     ...(Math.abs(shares-100)>0.01?['Period shares must total 100%.']:[]),
     ...(!Number.isFinite(policy.passing)||policy.passing<0||policy.passing>100?['Set a passing grade from 0 to 100.']:[]),
@@ -121,7 +128,11 @@ export function GradingStep({policy,onChange}:{policy:GradingPolicy|null;onChang
   const allowed=(keys:string[]|null|undefined)=>keys??selectableCategories.map(category=>category.key);
   const updateCategories=(categories:GradingPolicy['categories'])=>{
     const keep=(keys:string[]|null|undefined)=>keys==null?keys:keys.filter(key=>categories.some(category=>category.key===key));
-    set({categories,online_quiz_categories:keep(policy.online_quiz_categories),activity_categories:keep(policy.activity_categories)});
+    const keepAttendance=policy.attendance_category_key===undefined?undefined
+      :policy.attendance_category_key===null?null
+      :categories.some(category=>category.key===policy.attendance_category_key)?policy.attendance_category_key:null;
+    set({categories,online_quiz_categories:keep(policy.online_quiz_categories),activity_categories:keep(policy.activity_categories),
+      ...(keepAttendance!==undefined?{attendance_category_key:keepAttendance}:{})});
   };
   const categoryChoices=(kind:'online_quiz_categories'|'activity_categories',label:string)=>{
     const selected=allowed(policy[kind]);
@@ -132,7 +143,7 @@ export function GradingStep({policy,onChange}:{policy:GradingPolicy|null;onChang
           set({[kind]:next});
         }}/> {category.label||'Unnamed category'} ({category.weight}%)
       </label>)}
-      <p className="muted">Select every category this type of assessment may use.</p>
+      <p className="muted">Select allowed categories.</p>
     </fieldset>;
   };
   return <section className="panel"><h2>Grading policy</h2>
@@ -150,13 +161,24 @@ export function GradingStep({policy,onChange}:{policy:GradingPolicy|null;onChang
       <p className={`grading-total ${Math.abs(total-100)>0.01?'error':'muted'}`} role="status">Total: {total}% {Math.abs(total-100)>0.01?'(must equal 100%)':'✓'}</p></fieldset>
     {categoryChoices('online_quiz_categories','Categories allowed for online quizzes')}
     {categoryChoices('activity_categories','Categories allowed for activities')}
+    <fieldset className="grading-category-allowlist"><legend>Attendance grading category</legend>
+      <label>Attendance counts toward
+        <select aria-label="Attendance grading category" value={attendanceCategoryKey??''}
+          onChange={event=>set({attendance_category_key:event.target.value||null})}>
+          <option value="">Not included in the weighted grade</option>
+          {policy.categories.map(category=><option key={category.key} value={category.key}>
+            {category.label||'Unnamed category'} ({category.weight}%)
+          </option>)}
+        </select>
+      </label>
+      <p className="muted" title="Attendance points are pooled with assessment points in this category; its weight applies to the combined score.">Attendance shares the selected category weight.</p>
+    </fieldset>
     <fieldset><legend>Period shares</legend>
       {policy.periods.map((p,i)=><label key={p.key}>{p.label} share (%)<input type="number" min={0} max={100} step="any" required aria-invalid={Math.abs(shares-100)>0.01} value={p.share} onChange={e=>set({periods:replace(policy.periods,i,{...p,share:Number(e.target.value)})})}/></label>)}
       <p className={`grading-total ${Math.abs(shares-100)>0.01?'error':'muted'}`} role="status">Total: {shares}% {Math.abs(shares-100)>0.01?'(must equal 100%)':'✓'}</p></fieldset>
     <div className="grid-2"><label>Scores are<select value={policy.transmutation} onChange={e=>set({transmutation:e.target.value as GradingPolicy['transmutation']})}><option value="raw">Raw percentage</option><option value="transmuted">Transmuted (50 + raw ÷ 2)</option></select></label>
       <label>Passing grade<input type="number" min={0} max={100} required aria-invalid={!Number.isFinite(policy.passing)||policy.passing<0||policy.passing>100} value={policy.passing} onChange={e=>set({passing:Number(e.target.value)})}/></label></div>
-    <fieldset><legend>Attendance points per date</legend>
-      <p className="muted">Present earns the maximum and Absent earns zero. Late earns its fixed points value. Excused earns its configured points; leave it blank to exclude excused days as older policies did. Numeric marks are enabled after this policy is published.</p>
+    <fieldset><legend title="Present earns the maximum and Absent earns zero. Late earns its fixed points value. Excused earns its configured points; leave it blank to exclude excused days as older policies did. Numeric marks are enabled after this policy is published.">Attendance points per date</legend>
       <div className="grid-2">
         <label>Attendance maximum (points)<input type="number" min="0.01" max="100000" step="0.01" required={hasAttendancePointSettings} aria-invalid={hasAttendancePointSettings&&!validPoint(attendanceMax,0.01)} value={attendanceMaxValue} onChange={e=>setAttendanceField('attendance_max_points',e.target.value===''?null:Number(e.target.value))}/></label>
         <label>Late attendance points<input type="number" min="0" max={validPoint(attendanceMax,0.01)?attendanceMax:100000} step="0.01" required={hasAttendancePointSettings} aria-invalid={hasAttendancePointSettings&&(!validPoint(attendanceLate,0)||validPoint(attendanceMax,0.01)&&attendanceLate>attendanceMax)} value={attendanceLateValue} onChange={e=>setAttendanceField('attendance_late_points',e.target.value===''?null:Number(e.target.value))}/></label>
