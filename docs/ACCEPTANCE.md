@@ -1,5 +1,11 @@
 # Acceptance status
 
+### 2026-12-02 (Student dashboard heading)
+- Removed the student dashboard `<h1>` while preserving the student dashboard eyebrow, helper text, date chip and dashboard content.
+- Frontend production build/type-check passed.
+- Frontend ESLint passed.
+- `git diff --check` passed.
+
 ### 2026-12-01 (Shared limits and final verification)
 - Addressed confirmed technical finding LS-006: rate limiting now uses a Postgres-backed `rate_limit_entry` table and transaction advisory locks instead of process-local in-memory deques.
 - Updated login, reset, account-link, anonymous-session, and AI chat callers to pass the active database session into the shared limiter.

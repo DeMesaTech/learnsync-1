@@ -23,7 +23,7 @@ const Heading=({eyebrow,title,line}:{eyebrow:string;title:string;line:string})=>
     const timer=window.setInterval(()=>setNow(todayAndTime()),30_000);
     return ()=>window.clearInterval(timer);
   },[]);
-  return <div className="page-heading dash-heading"><div><p className="eyebrow">{eyebrow}</p><h1>{title}</h1><p className="muted">{line}</p></div><time className="date-chip" dateTime={new Date().toISOString()}>{now}</time></div>;
+  return <div className="page-heading dash-heading"><div><p className="eyebrow">{eyebrow}</p>{title&&<h1>{title}</h1>}<p className="muted">{line}</p></div><time className="date-chip" dateTime={new Date().toISOString()}>{now}</time></div>;
 };
 const Stats=({items}:{items:[number|string,string,string?][]})=>{
   const here=useHere();
@@ -56,9 +56,9 @@ export function StudentHome(){
   const latest=query.data?.updates[0]?.at;
   useEffect(()=>{if(latest)markSeen(uid,latest)},[uid,latest]);
   return <Page query={query}>{d=>{
-    const first=d.name.split(' ')[0];const only=d.subjects.length===1?d.subjects[0]:null;
+    const only=d.subjects.length===1?d.subjects[0]:null;
     return <>
-      <Heading eyebrow="Student dashboard" title={`Let’s keep learning, ${first}.`} line="One clear next step, with everything else close by."/>
+      <Heading eyebrow="Student dashboard" title="" line="One clear next step, with everything else close by."/>
       <div className="dash-grid">
         <div className="dash-main">
           <section aria-labelledby="subjects-h"><div className="section-head"><h2 id="subjects-h">My Classes</h2><Link state={here} to="/student/subjects">All subjects, including past terms</Link></div>

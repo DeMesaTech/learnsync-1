@@ -10,6 +10,7 @@ from .config import settings
 from .db import SessionLocal
 from .features.accounts.commands import audit
 from .features.accounts.models import Account, now
+from .features.academics import models as academic_models  # noqa: F401
 from .security import passwords
 
 
