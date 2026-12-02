@@ -1838,3 +1838,9 @@ Note: another process (started from Codex's Python runtime) was already serving 
 - Passed: two focused announcement backend tests (including rejecting restore on a draft), Ruff on the changed backend files, frontend production build (existing Vite large-chunk warning), ESLint, E2E script syntax check, and `git diff --check`.
 - Browser-verified that Edit opens the change form and saving edits, archiving, and Undo each show confirmation. Canceled all confirmations; no announcement data was changed.
 - Runtime follow-up: the shared page's old error came from an API process started before edit support was present. Restarted the API from the current worktree; the subsequent announcement update requests returned 200 and the list refreshed.
+
+### Student attempt copy and mobile file preview (2026-12-03)
+- Removed “Your answers are saved as you go.” from the quiz-attempt count text.
+- Made file cards shrink safely within their parent; on mobile, the download action stacks below the preview, fills the available width, and wraps long filenames.
+- Passed: frontend production build (existing Vite large-chunk warning), ESLint, and `git diff --check`.
+- Browser-checked the narrow mobile layout: no document-wide horizontal overflow, and the file card and full-width download action fit. The shared browser showed a black embedded PDF preview, so PDF rendering itself was not verified. No application data was changed.

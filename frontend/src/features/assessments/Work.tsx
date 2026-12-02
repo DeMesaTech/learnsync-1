@@ -83,7 +83,7 @@ export function WorkDetail(){
       {item.result&&<p role="status"><strong>Released result: {fmt(item.result.score)} / {fmt(item.result.max_points)}</strong>{item.result.feedback&&<><br/>{item.result.feedback}</>}</p>}
       {message&&<p role="status">{message}</p>}
       {item.kind==='online_quiz'&&<>
-        <p className="muted">Attempts used: {item.attempts_used??0} of {item.max_attempts}. Your answers are saved as you go.</p>
+        <p className="muted">Attempts used: {item.attempts_used??0} of {item.max_attempts}.</p>
         {(item.state==='available'||item.state==='in_progress')&&<button className="primary" disabled={busy} onClick={startQuiz}>{item.state==='in_progress'?'Continue your attempt':'Start the quiz'}</button>}
         {item.state==='not_open'&&<p>This quiz has not opened yet.</p>}{item.state==='closed'&&<p>The deadline has passed.</p>}{item.state==='done'&&<p>You have used all your attempts.</p>}</>}
       {item.kind==='activity'&&<>
