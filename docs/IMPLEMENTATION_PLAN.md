@@ -1,5 +1,9 @@
 # LearnSync v2 — complete rewrite and implementation handoff
 
+### Current amendment (2026-12-02; manual account name duplicates)
+
+In the admin Add Student and Add Teacher dialogs, reject a new account when an existing account of the same role has the same full name after case-insensitive whitespace normalization of first, middle, last, and suffix components. Matching first and last names with a different middle name are distinct. Keep email and student-number checks; when a full-name match is found, the dialog heading includes the entered full name and the server error identifies it. Do not alter existing accounts.
+
 ### Current amendment (2026-12-02; subject setup copy)
 
 Copying a previous subject copies only setup data: its syllabus outline, grading policy, and class days. Never copy lessons, files, links, announcements, assessments, or assessment questions.

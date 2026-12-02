@@ -10,6 +10,8 @@ Teacher accounts carry an optional `account.college_id` foreign key to `college.
 
 Accounts store `first_name`, `middle_name`, `last_name`, and `suffix` separately. `display_name` remains the compatible read/search projection and is generated as `LAST NAME, FIRST MIDDLE INITIALS, Suffix` (for example, `DELA CRUZ, JUAN A., Jr`). Student names in the existing database are backfilled from the roster workbook only when student number and normalized full name both match; other accounts use the approved suffix/space-and-surname-particle fallback. Account invitations and imports accept/store the name components; the teacher import also retains support for legacy full-name files. Name edits preserve the components. Student and faculty imports create invited accounts but do not issue invitation tokens or send email; an administrator sends invitations manually from account management.
 
+Manual Add Student and Add Teacher submissions reject an existing account of the same role with the same full name (case-insensitive, whitespace-normalized comparison of all four name components), returning `409 name_exists`. The dialogs include the submitted name in the duplicate error heading; email and student-number checks remain independent.
+
 Admins edit teacher name, email, and college/program through `PATCH /api/accounts/{id}/profile`. Changing email revokes the teacher's sessions, invalidates outstanding links, and requires a new invitation verification. Taking over an existing offering updates its faculty in place; enrollment and academic records remain attached to the same offering, and `offering.faculty_transferred` audits the previous and replacement teacher. A replacement must be active, and duplicate subject assignments for the same teacher and term are refused.
 
 Migration `4e6a81c0b932` backfills every existing faculty account to the administrator-selected default college `d81b2a06-85a9-44d0-9f50-41d7fbc76f7f`.
@@ -88,6 +90,7 @@ Syllabus file replacement uses the existing faculty `POST /api/teach/offerings/{
 
 ## Phase 5 endpoints
 - `GET /api/dashboard/faculty/review`: activity submissions waiting for a grade across the teacher's subjects, oldest first.
+- Faculty announcement `POST` and draft `PUT` accept `publish: true` to save the content, section targeting, published state, and publication timestamp in one transaction. Published `PUT` edits are audited and retain the original publication timestamp. `POST .../{announcement_id}/archive` and `/restore` transition visibility with state guards and audit events; restore reuses the original publication timestamp.
 - `GET /api/teach/offerings/{id}/exports/attendance?format=xlsx|pdf&section_id=&start=&end=`: attendance file for one section (teacher of the offering only; recorded dates only; audited without names).
 - `POST /api/teach/offerings/{id}/assessments/{aid}/unpublish`: published revision becomes superseded and a draft is kept or created; refused with 409 `has_history` once attempts, uploads, scores, released results or exceptions exist.
 

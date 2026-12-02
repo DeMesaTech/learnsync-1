@@ -142,8 +142,8 @@ export function TeacherImport({colleges,onClose,onDone}:{colleges:College[];onCl
       <div className="actions teacher-import-actions">
         {busy&&<span role="status">Importing teachers…</span>}
         {dirty&&<button type="button" disabled={busy} onClick={saveEdits}>{busy?'Checking…':'Save changes & recheck'}</button>}
-        <button type="button" className="primary" disabled={busy||dirty||preview.summary.errors>0||(preview.summary.new>0&&!collegeId)} onClick={commit}>
-          {preview.summary.new>0&&!collegeId?'Choose a college before importing':dirty?'Save edits before importing':preview.summary.errors>0?`Fix ${preview.summary.errors} ${preview.summary.errors===1?'row':'rows'} to import`:`Import ${preview.summary.total} teachers`}
+        <button type="button" className="primary" disabled={busy||dirty||preview.summary.new===0||preview.summary.errors>0||(preview.summary.new>0&&!collegeId)} onClick={commit}>
+          {preview.summary.new>0&&!collegeId?'Choose a college before importing':dirty?'Save edits before importing':preview.summary.errors>0?`Fix ${preview.summary.errors} ${preview.summary.errors===1?'row':'rows'} to import`:preview.summary.new===0?'No new teachers to import':`Import ${preview.summary.new} new teacher${preview.summary.new===1?'':'s'}`}
         </button>
       </div>
     </section>}

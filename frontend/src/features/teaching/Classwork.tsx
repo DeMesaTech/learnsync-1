@@ -15,16 +15,18 @@ import {AssessmentEditorDialog} from '../assessments/AssessmentEditor';
 import {detail as workDetail} from '../assessments/Work';
 import {KIND_LABEL,fmt,type Assessment,type Kind,type LearnItem as Work} from '../assessments/types';
 import {ItemEditorDialog,KIND,itemTitle,stateLabel,useNodes} from './Content';
-import {AnnouncementCreateDialog,FacultyAnnouncements} from './Announcements';
 import {SaveIndicator,DraftNotices,draftKey,useAutosave,useFlushOnLeave} from './autosave';
 import {emptyChapter,newId,type Chapter,type Item,type LearnItem,type LearnSyllabus,type Outline,type SyllabusDraftContent,type SyllabusRev,type SyllabusState} from './types';
 
-type CreateTarget={type:'item';kind:Item['kind']}|{type:'assessment';kind:Kind}|{type:'ai'}|{type:'announcement'};
-type Create={type:'item-editor';itemId:string}|{type:'assessment-editor';assessmentId:string}|{type:'ai'}|{type:'announcement'}|null;
+type CreateTarget={type:'item';kind:Item['kind']}|{type:'assessment';kind:Kind}|{type:'ai'};
+type Create={type:'item-editor';itemId:string}|{type:'assessment-editor';assessmentId:string}|{type:'ai'}|null;
 interface MaterialContext{anchorNodeId:string|null;label:string}
 interface Row{canUnpublish:boolean;pending:boolean;key:string;type:'item'|'assessment';kind:string;sectionIds:string[];id:string;title:string;label:string;anchor:string|null;archived:boolean;status:string;published:boolean;to:string;meta:string;sortAt:string}
-type MaterialFilter='all'|'lesson'|'quiz'|'activity'|'exam';
+type MaterialFilter='all'|'lesson'|'quiz'|'activity';
 
+const FACULTY_MATERIAL_CATS=FACULTY_CATS.filter(
+  (entry):entry is [Exclude<Cat,'exam'>,string]=>entry[0]!=='exam',
+);
 const CREATE_GROUPS:{label:string;options:[string,CreateTarget,string?][]}[]=[
   {label:'Lessons',options:[['Lesson',{type:'item',kind:'lesson'}],['Module',{type:'item',kind:'file'}],['Link',{type:'item',kind:'reference'}]]},
   {label:'Quizzes',options:[
@@ -32,7 +34,6 @@ const CREATE_GROUPS:{label:string;options:[string,CreateTarget,string?][]}[]=[
     ['Quiz drafted by AI',{type:'ai'},'Generate questions from published materials. You can also add or edit questions manually before publishing.'],
   ]},
   {label:'Activities',options:[['Activity',{type:'assessment',kind:'activity'}]]},
-  {label:'Announcements',options:[['New announcement',{type:'announcement'}]]},
 ];
 
 /** Teachers: everything you teach and assign in one place, grouped by syllabus topic, with one Create menu. */
@@ -68,7 +69,7 @@ export function FacultyClasswork(){
     const dropdown=event.currentTarget.closest<HTMLDetailsElement>('details');
     if(dropdown)dropdown.open=false;
     setMaterialContext(context);setCreationError('');
-    if(c.type==='ai'||c.type==='announcement'){setCreate(c);return}
+    if(c.type==='ai'){setCreate(c);return}
     try{
       if(c.type==='item'){
         const item=await post<Item>(`/teach/offerings/${offering.id}/items`,{
@@ -99,8 +100,7 @@ export function FacultyClasswork(){
   const matchesFilter=(r:Row)=>materialFilter==='all'||
     (materialFilter==='lesson'&&r.type==='item')||
     (materialFilter==='quiz'&&r.type==='assessment'&&['online_quiz','offline_quiz'].includes(r.kind))||
-    (materialFilter==='activity'&&r.type==='assessment'&&['activity','manual'].includes(r.kind))||
-    (materialFilter==='exam'&&r.kind==='exam');
+    (materialFilter==='activity'&&r.type==='assessment'&&['activity','manual'].includes(r.kind));
   const shown=(r:Row)=>isVisibleToSection(r)&&(archived||!r.archived)&&matchesFilter(r);
   const outline=syllabus.data?.draft?.outline??syllabus.data?.published?.outline;
   const known=new Set(nodes.map(n=>n.id));
@@ -150,7 +150,7 @@ export function FacultyClasswork(){
   const activeRows=rows.filter(row=>!row.archived);
   const publishedCount=activeRows.filter(row=>row.published&&!row.pending).length;
   const draftCount=activeRows.filter(row=>!row.published||row.pending).length;
-  const branch=(n:TNode<Row>,depth:number,bare=false,mixAnnouncements=false):React.ReactElement=>{
+  const branch=(n:TNode<Row>,depth:number,bare=false):React.ReactElement=>{
     const Heading=(['h3','h4','h5'] as const)[Math.min(depth,2)];
     const items=n.rows.filter(r=>r.type==='item');
     const materialRows=n.rows.map(r=><li className={`manager-material-row${setupRequired?'':' manager-material-row-clickable'}`} key={r.key} data-sort-date={Date.parse(r.sortAt)||0}>
@@ -167,9 +167,7 @@ export function FacultyClasswork(){
     return <section key={n.id} className={`tree d${Math.min(depth,2)}`} aria-labelledby={`c-${n.id}`}>
       {bare?<Heading id={`c-${n.id}`} className="sr-only">{n.title}</Heading>:<header><Heading id={`c-${n.id}`}>{n.title}</Heading><span className="count">{total(n)}</span>
         {items.length>1&&!closed&&!setupRequired&&!stranded&&<button type="button" className="linklike" aria-pressed={reorder===n.id} onClick={()=>setReorder(reorder===n.id?null:n.id)}>{reorder===n.id?'Done reordering':'Reorder'}</button>}</header>}
-      {(n.rows.length>0||mixAnnouncements)&&<ul className="seq compact manager-material-list">
-        {mixAnnouncements?<FacultyAnnouncements embedded itemsOnly manageActions={!closed&&!setupRequired} sortWithChildren>{materialRows}</FacultyAnnouncements>:materialRows}
-      </ul>}
+      {n.rows.length>0&&<ul className="seq compact manager-material-list">{materialRows}</ul>}
       {n.kids.map(k=>branch(k,depth+1))}</section>};
   return <>
     <section className="content-manager-header">
@@ -203,24 +201,21 @@ export function FacultyClasswork(){
               <div className="chapter-material-filters" role="group" aria-label="Filter chapter materials">
                 <div className="tabs chapter-material-category-tabs" role="group" aria-label="Material category">
                   <button type="button" className={materialFilter==='all'?'active':''} aria-pressed={materialFilter==='all'} onClick={()=>setMaterialFilter('all')}>All materials</button>
-                  {FACULTY_CATS.map(([category,label])=><button key={category} type="button" className={materialFilter===category?'active':''} aria-pressed={materialFilter===category} onClick={()=>setMaterialFilter(category)}>{label}</button>)}
+                  {FACULTY_MATERIAL_CATS.map(([category,label])=><button key={category} type="button" className={materialFilter===category?'active':''} aria-pressed={materialFilter===category} onClick={()=>setMaterialFilter(category)}>{label}</button>)}
                 </div>
                 {!closed&&!setupRequired&&createMenu(contextFor(selectedChapter,selectedChapter?chapters.indexOf(selectedChapter):-1))}
               </div>
               <label className="inline chapter-archived"><input type="checkbox" checked={archived} onChange={event=>setArchived(event.target.checked)}/> Show archived</label>
             </div>
             {creationError&&<p role="alert">{creationError}</p>}
-            {selectedTree?branch(selectedTree,0,true,true)
-              :<><p className="muted">{materialFilter!=='all'||archived?'Nothing matches the current filters.':'No learning materials in this chapter yet.'}</p>
-                {selectedChapter?<ul className="seq compact manager-material-list"><FacultyAnnouncements embedded itemsOnly manageActions={!closed&&!setupRequired}/></ul>
-                  :<FacultyAnnouncements embedded manageActions={!closed&&!setupRequired}/>}</>}
+            {selectedTree?branch(selectedTree,0,true)
+              :<p className="muted">{materialFilter!=='all'||archived?'Nothing matches the current filters.':'No learning materials in this chapter yet.'}</p>}
           </div>
         </section>
       </div>}
     {create?.type==='item-editor'&&<ItemEditorDialog itemId={create.itemId} contextLabel={materialContext.label} onClose={()=>{setCreate(null);queryClient.invalidateQueries({queryKey:['items',offering.id]})}}/>}
     {create?.type==='assessment-editor'&&<AssessmentEditorDialog offering={offering} assessmentId={create.assessmentId} contextLabel={materialContext.label} onClose={()=>{setCreate(null);queryClient.invalidateQueries({queryKey:['assessments',offering.id]})}}/>}
     {create?.type==='ai'&&<GenerateDialog offering={offering} anchorNodeId={materialContext.anchorNodeId} contextLabel={materialContext.label} onClose={()=>setCreate(null)} onCreated={assessmentCreated}/>}
-    {create?.type==='announcement'&&<AnnouncementCreateDialog offering={offering} onClose={()=>setCreate(null)} onDone={()=>setCreate(null)}/>}
     {addingChapter&&<ChapterDialog offering={offering} onClose={()=>setAddingChapter(false)} onAdded={id=>{setAddingChapter(false);if(id)setActiveChapter(id);void queryClient.invalidateQueries({queryKey:['syllabus',offering.id]})}}/>}
   </>;
 }

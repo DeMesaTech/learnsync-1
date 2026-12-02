@@ -5,7 +5,7 @@ from datetime import timedelta
 from email.message import EmailMessage
 
 from fastapi import HTTPException
-from sqlalchemy import select, update
+from sqlalchemy import func, select, update
 
 from app.config import settings
 from app.errors import fail
@@ -40,6 +40,23 @@ SUBJECTS = {"invite": "You are invited to LearnSync: set up your account",
             "reset": "Reset your LearnSync password",
             "handover": "LearnSync: confirm the administrator ownership transfer"}
 logger = logging.getLogger("learnsync.imports")
+
+
+def reject_duplicate_full_name(db, role, data):
+    if role not in {"student", "faculty"}:
+        return
+    columns = (Account.first_name, Account.middle_name, Account.last_name, Account.suffix)
+    values = (data.first_name, data.middle_name, data.last_name, data.suffix)
+    conditions = [Account.role == role]
+    for column, value in zip(columns, values):
+        normalized_column = func.lower(func.regexp_replace(
+            func.trim(func.coalesce(column, "")), r"\s+", " ", "g"))
+        normalized_value = " ".join((value or "").split()).lower()
+        conditions.append(normalized_column == normalized_value)
+    if db.scalar(select(Account.id).where(*conditions)):
+        label = "teacher" if role == "faculty" else "student"
+        fail(409, "name_exists",
+             f"A {label} with the full name {data.display_name} already exists.")
 
 
 def send_link_to(email, display_name, raw, purpose):
@@ -92,6 +109,7 @@ def invite(db, actor, data):
         fail(409, "email_exists", "An account already uses this email.")
     if data.student_number and db.scalar(select(Account.id).where(Account.student_number == data.student_number)):
         fail(409, "student_number_exists", "An account already uses this student number.")
+    reject_duplicate_full_name(db, data.role, data)
     account = Account(email=email, display_name=data.display_name, role=data.role,
                       first_name=data.first_name, middle_name=data.middle_name,
                       last_name=data.last_name, suffix=data.suffix,

@@ -151,10 +151,31 @@ export function Subjects() {
         <div className="actions"><button type="button" onClick={() => setEditing(null)}>Cancel</button><button className="primary">Save subject</button></div>
       </form>
     </Dialog>}
-    {uploadConfirmation && <Dialog title="Prospectus uploaded" onClose={() => setUploadConfirmation(null)}>
-      <p>{uploadConfirmation.college.name} ({uploadConfirmation.college.code}): {uploadConfirmation.created} subjects added and {uploadConfirmation.skipped_existing} existing subjects left unchanged.</p>
-      {uploadConfirmation.warnings.map(warning => <p className="warn" key={warning}>{warning}</p>)}
-      <div className="actions"><button className="primary" type="button" onClick={() => setUploadConfirmation(null)}>Done</button></div>
+    {uploadConfirmation && <Dialog
+      title={<><svg className="prospectus-result-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none">
+        <circle cx="12" cy="12" r="9" stroke="currentColor" strokeWidth="2"/>
+        <path d="m8 12 2.5 2.5L16.5 9" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
+      </svg><span>Prospectus uploaded successfully</span></>}
+      headerContent={<p className="prospectus-result-college">{uploadConfirmation.college.name} ({uploadConfirmation.college.code})</p>}
+      className="prospectus-result-dialog" onClose={() => setUploadConfirmation(null)}>
+      <section className="prospectus-result-summary" role="status" aria-labelledby="prospectus-import-summary-title">
+        <h3 id="prospectus-import-summary-title">Import summary</h3>
+        <dl>
+          <div><dt>New subjects added</dt><dd>{uploadConfirmation.created}</dd></div>
+          <div><dt>Existing subjects unchanged</dt><dd>{uploadConfirmation.skipped_existing}</dd></div>
+        </dl>
+        <p>{uploadConfirmation.created === 0
+          ? uploadConfirmation.skipped_existing > 0
+            ? `All ${uploadConfirmation.skipped_existing} existing subjects were preserved. No new subjects were added because the uploaded prospectus contained no new subject entries.`
+            : 'No new subjects were added by this prospectus.'
+          : `${uploadConfirmation.created} new subject${uploadConfirmation.created === 1 ? ' was' : 's were'} added. Existing subject codes in this college were left unchanged.`}</p>
+        {uploadConfirmation.warnings.length > 0 && <ul className="prospectus-result-warnings" aria-label="Import warnings">
+          {uploadConfirmation.warnings.map((warning, index) => <li className="warn" key={`${index}-${warning}`}>{warning}</li>)}
+        </ul>}
+      </section>
+      <div className="actions prospectus-result-actions">
+        <button className="prospectus-result-close" type="button" onClick={() => setUploadConfirmation(null)}>Close</button>
+      </div>
     </Dialog>}
   </>;
 }
@@ -196,9 +217,9 @@ export function ProspectusStart() {
         <fieldset>
           <legend>What would you like to do?</legend>
           <label className="inline"><input type="radio" name="operation" value="update" checked={operation === 'update'}
-            onChange={() => setOperation('update')} /> Update a college's prospectus</label>
+            onChange={() => setOperation('update')} /> Update existing college prospectus</label>
           <label className="inline"><input type="radio" name="operation" value="add" checked={operation === 'add'}
-            onChange={() => setOperation('add')} /> Add another college with its prospectus</label>
+            onChange={() => setOperation('add')} /> Add a new college</label>
         </fieldset>
         {operation === 'update' ? <>
           {colleges.isPending ? <p>Loading colleges…</p> : colleges.error ? <p role="alert">{colleges.error.message}</p> :
@@ -209,7 +230,7 @@ export function ProspectusStart() {
             </select></label>}
           {!colleges.isPending && !colleges.error
             && colleges.data?.every(college => college.status !== 'active')
-            && <p className="muted">No active colleges yet. Choose “Add another college” to start a catalog.</p>}
+            && <p className="muted">No active colleges yet. Choose “Add a new college” to start a catalog.</p>}
         </> : <>
           <div className="grid-2">
             <label>College code<input name="college_code" required maxLength={30} /></label>

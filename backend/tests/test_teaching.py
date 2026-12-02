@@ -629,23 +629,68 @@ def test_teaching_coverage_is_per_section_and_separate_from_students(course):
 
 # ---------------- announcements ----------------
 
-def test_announcements_are_targeted_and_locked_once_published(course):
+def test_announcements_are_targeted_and_can_be_edited_and_restored(course):
     fac, a = course["fac"], course["sec_a"]
     created = fac.post(t(course, "/announcements"),
                        {"title": "Quiz Friday", "body": "Bring a pen.", "section_ids": [a["id"]]})
     assert created.status_code == 201
     aid = created.json()["id"]
     assert course["st1"].get(learn(course, "/announcements")).json()["items"] == []          # draft: hidden
+    assert fac.post(t(course, f"/announcements/{aid}/restore")).status_code == 409
     edited = fac.put(t(course, f"/announcements/{aid}"),
                      {"title": "Quiz Friday!", "body": "Bring a pen.", "section_ids": [a["id"]]})
     assert edited.status_code == 200
     assert fac.post(t(course, f"/announcements/{aid}/publish")).status_code == 200
+    published_at = fac.get(t(course, "/announcements")).json()["items"][0]["published_at"]
     assert [x["title"] for x in course["st1"].get(learn(course, "/announcements")).json()["items"]] == ["Quiz Friday!"]
     assert course["st2"].get(learn(course, "/announcements")).json()["items"] == []          # other section
-    locked = fac.put(t(course, f"/announcements/{aid}"), {"title": "x", "body": "y", "section_ids": []})
-    assert locked.status_code == 409
+    published_edit = fac.put(t(course, f"/announcements/{aid}"), {
+        "title": "Quiz Friday updated!", "body": "Bring a pen and paper.", "section_ids": [a["id"]],
+    })
+    assert published_edit.status_code == 200
+    assert published_edit.json()["published_at"] == published_at
+    assert [x["title"] for x in course["st1"].get(learn(course, "/announcements")).json()["items"]] == [
+        "Quiz Friday updated!"
+    ]
     assert fac.post(t(course, f"/announcements/{aid}/archive")).status_code == 200
     assert course["st1"].get(learn(course, "/announcements")).json()["items"] == []
+    archived_edit = fac.put(t(course, f"/announcements/{aid}"), {
+        "title": "x", "body": "y", "section_ids": [],
+    })
+    assert archived_edit.status_code == 409
+    assert fac.post(t(course, f"/announcements/{aid}/restore")).status_code == 200
+    restored = fac.get(t(course, "/announcements")).json()["items"][0]
+    assert restored["state"] == "published" and restored["published_at"] == published_at
+    assert [x["title"] for x in course["st1"].get(learn(course, "/announcements")).json()["items"]] == [
+        "Quiz Friday updated!"
+    ]
+
+
+def test_announcements_can_publish_from_create_or_draft_edit(course):
+    fac, section = course["fac"], course["sec_a"]
+    created = fac.post(t(course, "/announcements"), {
+        "title": "Published immediately", "body": "Visible now.",
+        "section_ids": [section["id"]], "publish": True,
+    })
+    assert created.status_code == 201
+    assert created.json()["state"] == "published" and created.json()["published_at"]
+    assert [a["title"] for a in course["st1"].get(learn(course, "/announcements")).json()["items"]] == [
+        "Published immediately"
+    ]
+    assert course["st2"].get(learn(course, "/announcements")).json()["items"] == []
+
+    draft = fac.post(t(course, "/announcements"), {
+        "title": "Draft", "body": "Still hidden.", "section_ids": [section["id"]],
+    }).json()
+    edited = fac.put(t(course, f"/announcements/{draft['id']}"), {
+        "title": "Edited and published", "body": "Visible after editing.",
+        "section_ids": [section["id"]], "publish": True,
+    })
+    assert edited.status_code == 200
+    assert edited.json()["state"] == "published" and edited.json()["published_at"]
+    assert {a["title"] for a in course["st1"].get(learn(course, "/announcements")).json()["items"]} == {
+        "Published immediately", "Edited and published"
+    }
 
 
 # ---------------- closed terms and withdrawn students ----------------

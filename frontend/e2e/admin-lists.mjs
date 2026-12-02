@@ -114,7 +114,9 @@ try{
   await yearTwoSections.locator('input').uncheck();
   check('every selected subject needs a section before Assign is enabled',await d.locator('.actions .primary').isDisabled());
   await yearTwoSections.locator('input').check();
-  check('the summary counts selected subject-section assignments',(await d.locator('.bulk-assignment-summary').innerText()).includes('2 subject-section assignments'));
+  check('the summary retains the selected subject count without the verbose assignment total',
+    (await d.locator('.bulk-assignment-summary').innerText()).includes('2 subjects selected')&&
+    !(await d.locator('.bulk-assignment-summary').innerText()).includes('section assignments across'));
   await d.locator('.actions .primary').click();await p.locator('.toast').waitFor();
   const offerings=(await call(p,'GET',`/terms/${term.id}/offerings`)).data.map(o=>`${o.subject.code}:${o.sections.map(s=>s.name)}`).sort();
   check('both subjects were assigned with their year-level sections in one go',offerings.join(' ')==='LST 101:BSE 1A LST 201:2A',offerings.join(' '));
@@ -238,15 +240,84 @@ try{
   check('axe finds no violations on the add-student dialog',(await axe(p)).length===0);
   await addStudent.getByLabel('First name').fill('Single');
   await addStudent.getByLabel('Last name').fill('Student');
+  await addStudent.getByLabel('Email').fill('list1@example.com');
+  await addStudent.getByLabel('Student number').fill('L-DUPLICATE-EMAIL');
+  await addStudent.getByRole('button',{name:'Add student',exact:true}).click();
+  await addStudent.getByText('An account already uses this email.',{exact:true}).waitFor();
+  check('duplicate student email is reported beside the email field',
+    await addStudent.getByLabel('Email').getAttribute('aria-invalid')==='true');
   await addStudent.getByLabel('Email').fill('single.student@example.com');
+  await addStudent.getByLabel('Student number').fill('L-1');
+  await addStudent.getByRole('button',{name:'Add student',exact:true}).click();
+  await addStudent.getByText('An account already uses this student number.',{exact:true}).waitFor();
+  check('duplicate student number is reported beside its field',
+    await addStudent.getByLabel('Student number').getAttribute('aria-invalid')==='true');
   await addStudent.getByLabel('Student number').fill('L-SINGLE');
   await addStudent.getByRole('button',{name:'Add student',exact:true}).click();
   await addStudent.waitFor({state:'detached'});await p.locator('.toast').waitFor();
+  await p.getByRole('button',{name:'Add student',exact:true}).click();
+  const duplicateStudentName=p.getByRole('dialog');
+  await duplicateStudentName.getByLabel('First name').fill('Single');
+  await duplicateStudentName.getByLabel('Last name').fill('Student');
+  await duplicateStudentName.getByLabel('Email').fill('single.student.duplicate@example.com');
+  await duplicateStudentName.getByLabel('Student number').fill('L-SINGLE-DUPLICATE');
+  await duplicateStudentName.getByRole('button',{name:'Add student',exact:true}).click();
+  await duplicateStudentName.getByText('A student with the full name STUDENT, SINGLE already exists.',{exact:true}).waitFor();
+  check('duplicate student full name appears in the dialog heading',
+    (await duplicateStudentName.getByRole('heading').innerText()).includes('duplicate full name: Single Student'));
+  await duplicateStudentName.getByRole('button',{name:'Cancel'}).click();
+  await duplicateStudentName.waitFor({state:'detached'});
   const sectionA=(await call(p,'GET',`/terms/${term.id}/sections`)).data.find(s=>s.name==='BSE 1A');
   const singleRoster=(await call(p,'GET',`/sections/${sectionA.id}/roster?page=1&page_size=100&status=active`)).data;
   check('single student is enrolled and invitation email is queued',
     singleRoster.items.some(student=>student.student_number==='L-SINGLE'&&student.account_status==='invited')&&
     (await p.locator('.toast').innerText()).includes('invitation email is queued'));
+
+  // ---- the teacher invitation form reports duplicate account emails on the field
+  await p.goto('/admin/offerings');await p.waitForLoadState('networkidle');
+  await p.getByRole('button',{name:'Add teacher',exact:true}).click();
+  const addTeacher=p.getByRole('dialog');
+  await addTeacher.getByLabel('First name').fill('Duplicate');
+  await addTeacher.getByLabel('Last name').fill('Teacher');
+  await addTeacher.getByLabel('Email').fill('list1@example.com');
+  await addTeacher.getByLabel('College / program').selectOption(college.id);
+  await addTeacher.getByRole('button',{name:'Add teacher',exact:true}).click();
+  await addTeacher.getByText('An account already uses this email.',{exact:true}).waitFor();
+  check('duplicate teacher email is reported beside the email field',
+    await addTeacher.getByLabel('Email').getAttribute('aria-invalid')==='true');
+  await addTeacher.getByLabel('Email').fill('duplicate.teacher.name@example.com');
+  const existingTeacher=(await call(p,'GET','/accounts?role=faculty&page_size=100')).data.find(account=>account.first_name&&account.last_name);
+  await addTeacher.getByLabel('First name').fill(existingTeacher.first_name);
+  await addTeacher.getByLabel('Middle name').fill(existingTeacher.middle_name||'');
+  await addTeacher.getByLabel('Last name').fill(existingTeacher.last_name);
+  await addTeacher.getByLabel('Generational suffix (optional)').fill(existingTeacher.suffix||'');
+  await addTeacher.getByRole('button',{name:'Add teacher',exact:true}).click();
+  await addTeacher.getByText(`A teacher with the full name ${existingTeacher.display_name} already exists.`,{exact:true}).waitFor();
+  const enteredTeacherName=[existingTeacher.first_name,existingTeacher.middle_name,existingTeacher.last_name,existingTeacher.suffix].filter(Boolean).join(' ');
+  check('duplicate teacher full name appears in the dialog heading',
+    (await addTeacher.getByRole('heading').innerText()).includes(`duplicate full name: ${enteredTeacherName}`));
+  await addTeacher.getByRole('button',{name:'Cancel'}).click();
+  await addTeacher.waitFor({state:'detached'});
+
+  // ---- teacher import actions reflect only newly importable accounts
+  await p.goto('/admin/offerings');await p.waitForLoadState('networkidle');
+  const existingFaculty=(await call(p,'GET','/accounts?role=faculty&page_size=100')).data;
+  check('the disposable seed has two faculty accounts for import validation',existingFaculty.length>=2);
+  const csv=Buffer.from(`email,first_name,last_name\n${existingFaculty[0].email},Existing,Faculty\nteacher-preview-new@example.com,Preview,New\n`);
+  await p.getByRole('button',{name:'Import teachers',exact:true}).click();
+  const teacherImport=p.getByRole('dialog');
+  await teacherImport.getByLabel('Teacher list').setInputFiles({name:'teachers.csv',mimeType:'text/csv',buffer:csv});
+  await teacherImport.getByRole('heading',{name:'Preview'}).waitFor();
+  await teacherImport.getByLabel('College / program for new teachers').selectOption(college.id);
+  await teacherImport.getByRole('button',{name:'Save changes & recheck'}).click();
+  const importNewTeacher=teacherImport.getByRole('button',{name:'Import 1 new teacher',exact:true});
+  check('teacher import count uses new rows rather than all preview rows',
+    await importNewTeacher.isEnabled());
+  await teacherImport.getByLabel('Email for row 3').fill(existingFaculty[1].email);
+  await teacherImport.getByRole('button',{name:'Save changes & recheck'}).click();
+  const noNewTeachers=teacherImport.getByRole('button',{name:'No new teachers to import',exact:true});
+  await noNewTeachers.waitFor();
+  check('teacher import is disabled when no new rows remain',await noNewTeachers.isDisabled());
 }catch(e){console.log('SCRIPT ERROR:',e.message);results.push(false)}
 await browser.close();
 console.log(`${results.filter(Boolean).length}/${results.length} checks passed`);

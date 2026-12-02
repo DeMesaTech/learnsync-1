@@ -29,11 +29,6 @@ const Stats=({items}:{items:[number|string,string,string?][]})=>{
   const here=useHere();
   return <section className="stats" aria-label="At a glance">{items.map(([n,l,to])=><div key={l}><strong>{n}</strong>{to?<Link state={here} to={to}>{l}</Link>:<span>{l}</span>}</div>)}</section>;
 };
-function Hero({eyebrow,title,detail,action,to,icon}:{eyebrow:string;title:string;detail:string;action?:string;to?:string;icon:string}){
-  const here=useHere();
-  return <section className="hero"><div><p className="eyebrow">{eyebrow}</p><h2>{title}</h2><p className="muted">{detail}</p>{action&&to&&<Link state={here} className="button primary" to={to}>{action}</Link>}</div><span className="hero-art" aria-hidden="true">{icon}</span></section>;
-}
-
 // ---------------------------------------------------------------- student
 export interface Work{late_allowed?:boolean;offering_id:string;assessment_id:string;kind:string;title:string;subject:string;deadline:string|null;available_from?:string|null;state?:string;attempts_left?:number}
 interface StudentHomeData{name:string;subjects:{offering_id:string;code:string;title:string;percent:number|null;done:number;total:number;to_do:number}[];
@@ -115,11 +110,27 @@ export function FacultyHome(){
                 to={`${o}/stream`} action="Teach" cardLink links={[['Classwork',`${o}/classwork`],['Gradebook',`${o}/gradebook`]]}/>})}</div>}</section>
         </div>
         <div className="dash-side">
-          {d.task?<Hero eyebrow="Your next teaching task" title={d.task.headline} detail={d.task.detail} action={d.task.action} to={d.task.link} icon={d.task.icon}/>
-            :<Hero eyebrow="Your next teaching task" title="Nothing is waiting for you" detail="No activity submissions to grade, no grades to review and no drafts in progress." icon="✓"/>}
-          {d.queue.length>0&&<section className="panel"><h2>Activity submissions needing grading</h2><p className="muted">Top 5 by number awaiting grading. <Link state={here} className="touch" to="/faculty/review">See everything to review</Link></p><ul className="rows">{d.queue.map((q,i)=><li key={i}><Link state={here} to={q.link}>{q.title}</Link><span className="muted">{q.subject} · {plural(q.count,'submission')} waiting</span></li>)}</ul></section>}
-          <section className="panel"><h2>Upcoming deadlines</h2>
-            {d.deadlines.length===0?<p className="muted">No deadlines in the next two weeks.</p>:<ul className="rows">{d.deadlines.map((x,i)=><li key={i}><Link state={here} to={x.link}>{x.title}</Link><span className="muted">{x.subject} · {dateTime(x.deadline)}</span></li>)}</ul>}</section>
+          <section className="panel faculty-dashboard-side-card">
+            <section className="faculty-dashboard-needs" aria-labelledby="faculty-needs-grading">
+              <div className="section-head"><h2 id="faculty-needs-grading">Needs grading</h2><span className="badge">{d.totals.to_grade}</span></div>
+              <p className="muted">Courses with submissions awaiting review</p>
+              {d.queue.length===0?<p className="muted">No submissions are waiting for review.</p>:
+                <ul className="faculty-dashboard-queue">{d.queue.map((q,i)=><li key={`${q.subject}-${q.title}-${i}`}>
+                  <div className="faculty-dashboard-queue-heading"><div><strong>{q.title}</strong><span className="muted">{q.subject}</span></div><span className="badge">{q.count} pending</span></div>
+                  <Link state={here} to={q.link}>Review submissions →</Link>
+                </li>)}</ul>}
+              <Link state={here} className="faculty-dashboard-all-submissions" to="/faculty/review">View all submissions →</Link>
+            </section>
+            <section className="faculty-dashboard-deadlines" aria-labelledby="faculty-upcoming-deadlines">
+              <h2 id="faculty-upcoming-deadlines">Upcoming deadlines</h2>
+              <p className="muted">Your next activity deadlines</p>
+              {d.deadlines.length===0?<p className="muted">No deadlines in the next two weeks.</p>:
+                <ul className="faculty-dashboard-deadline-list">{d.deadlines.map((x,i)=><li key={`${x.subject}-${x.title}-${i}`}>
+                  <div className="faculty-dashboard-deadline-heading"><div><strong><Link state={here} to={x.link}>{x.title}</Link></strong><span className="muted">{x.subject}</span></div><span className="badge">Upcoming</span></div>
+                  <time className="muted" dateTime={x.deadline}><span aria-hidden="true">◷ </span>{new Date(x.deadline).toLocaleDateString(undefined,{month:'short',day:'numeric'})}</time>
+                </li>)}</ul>}
+            </section>
+          </section>
         </div>
       </div></>;
   }}</Page>;

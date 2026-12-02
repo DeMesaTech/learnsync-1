@@ -62,6 +62,36 @@ def test_student_invitation_splits_name_and_stores_formatted_display(client, db,
     assert response.json()["last_name"] == "DELA CRUZ"
     assert response.json()["suffix"] == "Jr"
 
+
+def test_invitation_rejects_duplicate_full_name_for_same_role(client, headers, sent):
+    auth = sign_in(client, headers)
+    first = client.post("/api/accounts", headers=auth, json={
+        "email": "jane.ann@example.com", "first_name": "Jane", "middle_name": "Ann Marie",
+        "last_name": "Doe", "role": "faculty",
+    })
+    assert first.status_code == 201, first.text
+
+    duplicate = client.post("/api/accounts", headers=auth, json={
+        "email": "jane.ann.duplicate@example.com", "first_name": " JANE ",
+        "middle_name": "ANN   MARIE", "last_name": "DOE", "role": "faculty",
+    })
+    assert duplicate.status_code == 409
+    assert duplicate.json()["error"]["code"] == "name_exists"
+    assert "DOE, JANE A. M." in duplicate.json()["error"]["message"]
+
+    distinct_middle_name = client.post("/api/accounts", headers=auth, json={
+        "email": "jane.anna@example.com", "first_name": "Jane", "middle_name": "Anna Marie",
+        "last_name": "Doe", "role": "faculty",
+    })
+    assert distinct_middle_name.status_code == 201, distinct_middle_name.text
+
+    other_role = client.post("/api/accounts", headers=auth, json={
+        "email": "jane.ann.student@example.com", "first_name": "Jane",
+        "middle_name": "Ann Marie", "last_name": "Doe", "role": "student",
+        "student_number": "NAME-STUDENT-1",
+    })
+    assert other_role.status_code == 201, other_role.text
+
 def test_roles_cannot_administer(client,db,actors,headers):
     for role in ("faculty","student"):
         auth=sign_in(client,headers,role)

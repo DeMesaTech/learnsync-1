@@ -13,7 +13,7 @@ function MainTabs({role,base}:{role:'faculty'|'student';base:string}){
   const segment=pathname.slice(base.length).replace(/^\//,'').split('/')[0];
   const tabs:Tab[]=role==='faculty'
     ?[{label:'Stream',to:`${base}/stream`,segments:['stream','announcements']},{label:'Classwork',to:`${base}/classwork`,segments:['classwork','syllabus','content','assessments']},
-      {label:'People',to:base,segments:['','attendance','progress','students']},{label:'Grades',to:`${base}/grades`,segments:['grades','gradebook','class-standing']}]
+      {label:'Students',to:base,segments:['','attendance','progress','students']},{label:'Grades',to:`${base}/grades`,segments:['grades','gradebook','class-standing']}]
     :[{label:'Stream',to:`${base}/stream`,segments:['stream','announcements']},{label:'Classwork',to:`${base}/classwork`,segments:['classwork','syllabus','lessons','work']},
       {label:'Grades',to:`${base}/grades`,segments:['grades','results','progress']}];
   return <nav className="tabs offering-tabs" aria-label="Subject sections">{tabs.map(t=>{const on=t.segments.includes(segment);

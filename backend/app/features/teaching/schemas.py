@@ -162,6 +162,7 @@ class AnnouncementInput(BaseModel):
     title: str = Field(min_length=1, max_length=200)
     body: str = Field(min_length=1, max_length=5000)
     section_ids: list[uuid.UUID] = Field(default_factory=list, max_length=20)
+    publish: bool = False
 
 
 class CoverageInput(BaseModel):

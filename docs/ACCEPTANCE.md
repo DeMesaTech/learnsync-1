@@ -1,5 +1,20 @@
 # Acceptance status
 
+### 2026-12-02 (Student and teacher full-name duplicate checks)
+- Manual Add Student and Add Teacher requests now reject same-role accounts with matching full name components, case-insensitively and after whitespace normalization. Existing email/student-number checks remain, and the duplicate response includes the submitted full name in both the error message and dialog heading.
+- Added backend tests for duplicate names, middle-name distinctions, role scoping, and ensuring a rejected student is not created. Extended the disposable E2E assertions for both dialog headings.
+- Frontend production build/type-check and ESLint passed; the E2E script syntax check and `git diff --check` passed. Both focused backend full-name duplicate tests passed.
+- The full account and academic test files reported 67 passed and 2 unrelated failures: one invitation test returned `email_unavailable` because SMTP delivery is unavailable in this environment; the bulk-send test's faculty sign-in returned `session_expired` after logout, also reproduced when run alone.
+- The self-provisioning admin-lists E2E was not run because it creates records and no disposable database was confirmed. A mocked Playwright response confirmed the Add Teacher dialog heading includes the submitted name on `name_exists`.
+
+### 2026-12-02 (Admin imports and prospectus presentation)
+- Add Student now associates duplicate email and student-number conflicts with the corresponding fields; Add Teacher does the same for duplicate email. Server-side uniqueness checks remain authoritative. Teacher-import actions count only new rows and are disabled when none are importable.
+- Increased student-management typography while constraining the panel and keeping wide roster columns in their own horizontal scroll region. Renamed the admin navigation entry to Prospectus, updated prospectus operation labels, removed the verbose bulk-assignment total, and redesigned the successful-upload dialog to match the supplied summary layout with a compact Close action and hidden scrollbar that preserves scrolling.
+- Extended the disposable admin-lists E2E for duplicate student/teacher identifiers, the reduced assignment summary, and teacher-import count/zero-new states.
+- Frontend production build/type-check, ESLint, `node --check frontend/e2e/admin-lists.mjs`, and `git diff --check` passed. The existing Vite large-chunk advisory remains.
+- Browser E2E was not run because the admin-lists script requires `ADMIN_LISTS_E2E_DISPOSABLE=1` and creates records. On follow-up, Playwright inspected the authenticated local result dialog and confirmed the Close button is compact (65 x 39.6 rendered pixels at the current browser zoom; 44px CSS minimum height). Full UI visual verification remains incomplete.
+- Playwright confirmed the dialog scrollbar is hidden (`scrollbar-width: none`, WebKit scrollbar `display: none`) while overflow remains scrollable; the current dialog has 372px scroll height and 368px client height. `git diff --check` passed.
+
 ### 2026-12-02 (Local assessment attachment migration recovery)
 - Playwright and backend logs showed faculty dashboard, gradebook, and assessment requests failing because `assessment_revision.attachment_file_id` was missing. The local `learnsync_v2` database was at `f33d4a1c8b92`; `a4b8c2d913e7` was the pending head.
 - Backup preflight found one missing referenced upload. Restored it from an existing backup only after its size and SHA-256 matched the database record, then created and verified a database/uploads backup (7,003 rows, 54 referenced files; native `pg_dump` was used because Docker CLI was unavailable).
@@ -1150,7 +1165,8 @@ archiving; never-published items deletable, published items archive-only; file d
 publish, students only after publish and only if enrolled/targeted/not archived, other faculty/admin/anonymous refused,
 attachment disposition, upload type and magic-byte checks); anchors protect syllabus nodes (publish blocked until items are
 re-attached/archived; item publish needs the topic in the published syllabus); coverage per section, invisible to other
-sections; announcements targeted, locked once published; closed terms block every faculty write but not reads and are
+sections; announcements are targeted, published announcements remain editable and auditable, and archived announcements
+are locked until restored; closed terms block every faculty write but not reads and are
 re-enabled by reopening; withdrawn students get 404 on all course content but keep the subject entry.
 A mutation check confirmed the download test fails when the "published revision only" rule is removed.
 
@@ -1804,3 +1820,21 @@ Note: another process (started from Codex's Python runtime) was already serving 
 - Passed: frontend production build (existing Vite large-chunk warning), ESLint, and `git diff --check`.
 - Browser-checked Faculty Subjects at 1440px and 390px; no horizontal overflow was observed, and the shared button hover visibly changes its background and border. The visible header select and button each rendered about 40px after the existing `#root` zoom scales 44px CSS controls; the zoom was preserved to avoid resizing the entire interface.
 - Not verified: an assessment editor could not be opened from the selected offering because it had no existing quizzes; no draft or records were created. Data-changing E2E flows were not run.
+
+### Faculty dashboard, announcements, and navigation (2026-12-02)
+- Removed the faculty dashboard hero and redesigned the right-hand card around grading submissions and upcoming deadlines. Classwork no longer lists or creates announcements; the faculty main tab is now Students, progress explanations are in a tooltip, and the setup stepper calls its final step Summary.
+- Announcement creation and editing now publish in the same API transaction when the dialog's Publish action is confirmed. Existing drafts remain editable from an icon-only Edit action; publication is audited.
+- Passed: frontend production build (existing Vite large-chunk warning), ESLint, backend Ruff on changed files, two focused announcement tests, E2E script syntax check, and `git diff --check`.
+- Not browser-verified: the local app redirected to sign-in and rejected the available development faculty test account. No application data was changed. The self-provisioning workspace E2E was not run because a disposable database was not confirmed.
+
+### Faculty Classwork filters and AI source picker (2026-12-03)
+- Removed the Exams category button from faculty Classwork; exam items remain available under All materials, and student category tabs are unchanged.
+- Replaced the AI source picker's multi-chapter controls with a single chapter selector. Only that chapter's materials are shown at a time; selected materials persist when switching chapters. Unassigned materials remain available separately.
+- Passed: frontend production build (existing Vite large-chunk warning), ESLint, E2E script syntax check, and `git diff --check`.
+- Browser-verified on the shared faculty Classwork page: Exams and All chapters are absent, one chapter material fieldset is shown, switching chapters updates its materials, and a checked material remains selected after switching away and back. Reset the selection and did not generate a quiz or save data.
+
+### Announcement edit, archive, and restore (2026-12-03)
+- Published announcements can be edited in place; archived announcements can be restored with Undo. Restore is limited to archived announcements, preserves the original publication timestamp, and records the lifecycle event.
+- Passed: two focused announcement backend tests (including rejecting restore on a draft), Ruff on the changed backend files, frontend production build (existing Vite large-chunk warning), ESLint, E2E script syntax check, and `git diff --check`.
+- Browser-verified that Edit opens the change form and saving edits, archiving, and Undo each show confirmation. Canceled all confirmations; no announcement data was changed.
+- Runtime follow-up: the shared page's old error came from an API process started before edit support was present. Restarted the API from the current worktree; the subsequent announcement update requests returned 200 and the list refreshed.

@@ -687,6 +687,94 @@ dialog.ai-quiz-dialog {
   width: min(640px, calc(100vw - 24px))
 }
 
+dialog.prospectus-result-dialog {
+  width: min(800px, calc(100vw - 24px));
+  padding: 20px;
+  border-radius: 18px;
+  scrollbar-width: none
+}
+
+dialog.prospectus-result-dialog::-webkit-scrollbar {
+  display: none
+}
+
+dialog.prospectus-result-dialog .dialog-sticky-header {
+  top: -20px;
+  margin: -20px -20px 20px;
+  padding: 18px 20px 16px
+}
+
+dialog.prospectus-result-dialog .dialog-heading h2 {
+  display: flex;
+  align-items: center;
+  gap: 12px
+}
+
+dialog.prospectus-result-dialog .dialog-heading > button {
+  display: none
+}
+
+.prospectus-result-icon {
+  width: 23px;
+  height: 23px;
+  flex: 0 0 23px;
+  color: var(--success)
+}
+
+.prospectus-result-college {
+  margin: 12px 0 0
+}
+
+.prospectus-result-summary h3 {
+  margin: 0 0 12px
+}
+
+.prospectus-result-summary dl {
+  display: grid;
+  gap: 8px;
+  margin: 0
+}
+
+.prospectus-result-summary dl > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px
+}
+
+.prospectus-result-summary dt,
+.prospectus-result-summary dd {
+  margin: 0
+}
+
+.prospectus-result-summary dd {
+  font-weight: 700
+}
+
+.prospectus-result-summary > p {
+  margin: 20px 14px 0
+}
+
+.prospectus-result-warnings {
+  margin: 16px 0 0;
+  padding-left: 20px
+}
+
+dialog.prospectus-result-dialog > .prospectus-result-actions {
+  margin: 20px -20px -20px;
+  padding: 12px 20px;
+  background: var(--surface);
+  border-top: 1px solid var(--border)
+}
+
+.prospectus-result-close {
+  width: auto;
+  min-height: 44px;
+  border-radius: 8px;
+  background: var(--surface-alt);
+  color: var(--text);
+  font-weight: 650
+}
+
 .import-dialog .panel {
   margin: 14px 0
 }
@@ -1699,7 +1787,10 @@ code {
 }
 
 .student-management-panel {
-  font-size: .95rem
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  font-size: 1rem
 }
 
 .student-management-panel h2 {
@@ -1710,12 +1801,24 @@ code {
 .student-management-panel .year-section-menu button,
 .student-management-panel .student-section-filter,
 .student-management-panel .student-bulk-actions {
-  font-size: .94rem
+  font-size: 1rem
+}
+
+.student-management-panel .student-section-filter,
+.student-management-panel .student-section-actions,
+.student-management-panel .table-wrap {
+  min-width: 0;
+  max-width: 100%
+}
+
+.student-management-panel .table-wrap {
+  width: 100%;
+  overflow-x: auto
 }
 
 .student-management-panel .student-management-table {
   min-width: 880px;
-  font-size: .82rem
+  font-size: .88rem
 }
 
 .student-management-panel .student-management-table th,
@@ -1739,11 +1842,15 @@ code {
 .student-management-panel .student-management-table thead th {
   padding-top: 6px;
   padding-bottom: 6px;
-  font-size: .72rem
+  font-size: .78rem
 }
 
 .student-management-panel .muted {
-  font-size: .92rem
+  font-size: .875rem
+}
+
+.account-duplicate-error {
+  margin: -6px 0 8px
 }
 
 .settings-header {
@@ -3137,19 +3244,6 @@ a.touch {
   align-content: start
 }
 
-.dash-side .hero {
-  display: block;
-  padding: 18px
-}
-
-.dash-side .hero h2 {
-  font-size: 1.15rem
-}
-
-.dash-side .hero-art {
-  display: none
-}
-
 @media(min-width:1100px) {
   .dash-grid {
     grid-template-columns: minmax(0, 1fr) 300px;
@@ -3159,6 +3253,78 @@ a.touch {
 
 .dash-grid .panel {
   margin-bottom: 0
+}
+
+.faculty-dashboard-side-card {
+  padding: 0
+}
+
+.faculty-dashboard-needs,
+.faculty-dashboard-deadlines {
+  min-width: 0;
+  padding: 18px
+}
+
+.faculty-dashboard-deadlines {
+  border-top: 1px solid var(--border)
+}
+
+.faculty-dashboard-needs > p,
+.faculty-dashboard-deadlines > p {
+  margin: 8px 0 0
+}
+
+.faculty-dashboard-queue,
+.faculty-dashboard-deadline-list {
+  margin: 14px 0 0;
+  padding: 0;
+  list-style: none
+}
+
+.faculty-dashboard-queue li,
+.faculty-dashboard-deadline-list li {
+  padding: 14px 0;
+  border-top: 1px solid var(--border)
+}
+
+.faculty-dashboard-queue-heading,
+.faculty-dashboard-deadline-heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px
+}
+
+.faculty-dashboard-queue-heading > div,
+.faculty-dashboard-deadline-heading > div {
+  display: grid;
+  min-width: 0;
+  gap: 3px
+}
+
+.faculty-dashboard-queue-heading strong,
+.faculty-dashboard-deadline-heading strong {
+  overflow-wrap: anywhere
+}
+
+.faculty-dashboard-queue-heading .badge,
+.faculty-dashboard-deadline-heading .badge {
+  flex: 0 0 auto
+}
+
+.faculty-dashboard-queue li > a {
+  display: inline-block;
+  margin-top: 8px
+}
+
+.faculty-dashboard-all-submissions {
+  display: inline-block;
+  margin-top: 12px
+}
+
+.faculty-dashboard-deadline-list time {
+  display: block;
+  margin-top: 8px
 }
 
 .dash-grid h3 {
@@ -6179,33 +6345,6 @@ details.topic[open]>summary::before {
   font-weight: 650
 }
 
-.study-source-chapter-options {
-  display: grid;
-  gap: 8px
-}
-
-.study-source-chapter-entry {
-  display: grid;
-  gap: 4px
-}
-
-.study-source-chapter-option {
-  display: flex;
-  align-items: flex-start;
-  gap: 8px;
-  min-height: 44px;
-  margin: 0
-}
-
-.study-source-chapter-option input {
-  flex: none;
-  margin-top: .35em
-}
-
-.study-source-chapter-option-name {
-  font-weight: 650
-}
-
 .study-source-filter-help {
   margin: 0
 }
@@ -6228,10 +6367,6 @@ details.topic[open]>summary::before {
   padding: 8px 12px;
   border: 1px solid var(--border);
   border-radius: 10px
-}
-
-.study-source-chapter-entry>.study-source-chapter {
-  margin-left: 24px
 }
 
 .study-source-chapter>legend {
@@ -6362,8 +6497,7 @@ details.topic[open]>summary::before {
 }
 
 .faculty-stream-announcements .cards>.panel .actions {
-  flex-direction: column;
-  align-items: flex-start
+  justify-content: flex-end
 }
 
 .material-kind-icon {
@@ -6398,11 +6532,6 @@ details.topic[open]>summary::before {
   display: block;
   white-space: pre-wrap;
   overflow-wrap: anywhere
-}
-
-.stream-announcement-message,
-.stream-announcement-more {
-  grid-column: 1 / -1
 }
 
 @media(max-width:620px) {

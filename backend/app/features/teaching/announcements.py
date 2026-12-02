@@ -48,20 +48,28 @@ def set_sections(db, offering, announcement, section_ids):
 def create(db, actor, offering, data):
     a = Announcement(offering_id=offering.id, title=data.title, body=data.body,
                      author_id=actor.id)
+    if data.publish:
+        a.state, a.published_at = "published", now()
     db.add(a)
     db.flush()
     set_sections(db, offering, a, data.section_ids)
     audit(db, actor, "announcement.created", "announcement", a.id)
+    if data.publish:
+        audit(db, actor, "announcement.published", "announcement", a.id)
     db.commit()
     return a
 
 
 def update(db, actor, offering, announcement, data):
-    if announcement.state != "draft":
-        fail(409, "announcement_locked", "Published announcements cannot be edited. "
-                                         "Archive it and post a new one.")
+    if announcement.state == "archived":
+        fail(409, "announcement_locked", "Restore an archived announcement before editing it.")
     announcement.title, announcement.body = data.title, data.body
     set_sections(db, offering, announcement, data.section_ids)
+    if announcement.state == "draft" and data.publish:
+        announcement.state, announcement.published_at = "published", now()
+        audit(db, actor, "announcement.published", "announcement", announcement.id)
+    elif announcement.state == "published":
+        audit(db, actor, "announcement.updated", "announcement", announcement.id)
     db.commit()
 
 
@@ -78,6 +86,14 @@ def archive(db, actor, announcement):
         fail(409, "announcement_state", "Only published announcements can be archived.")
     announcement.state = "archived"
     audit(db, actor, "announcement.archived", "announcement", announcement.id)
+    db.commit()
+
+
+def restore(db, actor, announcement):
+    if announcement.state != "archived":
+        fail(409, "announcement_state", "Only archived announcements can be restored.")
+    announcement.state = "published"
+    audit(db, actor, "announcement.restored", "announcement", announcement.id)
     db.commit()
 
 

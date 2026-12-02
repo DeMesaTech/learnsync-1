@@ -5,7 +5,13 @@ from sqlalchemy import delete, select, text, update
 from sqlalchemy.exc import IntegrityError
 
 from app.errors import fail
-from app.features.accounts.commands import audit, issue_token, send_link, send_links
+from app.features.accounts.commands import (
+    audit,
+    issue_token,
+    reject_duplicate_full_name,
+    send_link,
+    send_links,
+)
 from app.features.accounts.models import Account, AccountToken, AuthSession, now
 from app.features.assessments.models import AssessmentSection, AttendanceSession
 from app.features.teaching.models import (
@@ -455,6 +461,7 @@ def create_section_student(db, actor, section_id, data):
         fail(409, "email_exists", "An account already uses this email.")
     if db.scalar(select(Account.id).where(Account.student_number == student_number)):
         fail(409, "student_number_exists", "An account already uses this student number.")
+    reject_duplicate_full_name(db, "student", data)
 
     account = Account(
         email=email, display_name=data.display_name, role="student",

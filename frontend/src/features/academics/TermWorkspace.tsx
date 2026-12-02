@@ -18,6 +18,19 @@ interface BulkInvitationResult{sent:number;failed:number;results:{id:string;emai
 interface StudentDraft{first_name:string;middle_name:string;last_name:string;suffix:string;email:string;student_number:string}
 interface TeacherDraft{display_name:string;email:string;college_id:string}
 
+function duplicateAccountField(error:unknown):'email'|'student_number'|'name'|null{
+  if(!(error instanceof ApiError))return null;
+  if(error.code==='email_exists')return 'email';
+  if(error.code==='student_number_exists')return 'student_number';
+  if(error.code==='name_exists')return 'name';
+  return null;
+}
+
+function fullNameFromForm(data:FormData):string{
+  return ['first_name','middle_name','last_name','suffix']
+    .map(field=>String(data.get(field)??'').trim()).filter(Boolean).join(' ');
+}
+
 export function TermWorkspace({initialTab='sections',standalone=false}:{initialTab?:'sections'|'offerings';standalone?:boolean}={}){
   const {termId:routeTermId}=useParams();
   const ask=useConfirm();
@@ -733,11 +746,13 @@ function useDebouncedValue(value:string,ms=300){
 
 function TeacherInviteDialog({colleges,onClose,onDone}:{colleges:College[];onClose:()=>void;onDone:()=>void}){
   const [error,setError]=useState('');
+  const [duplicateEmail,setDuplicateEmail]=useState('');
+  const [duplicateName,setDuplicateName]=useState('');
   const [busy,setBusy]=useState(false);
   const [collegeId,setCollegeId]=useState('');
   async function submit(event:FormEvent<HTMLFormElement>){
     event.preventDefault();
-    setBusy(true);setError('');
+    setBusy(true);setError('');setDuplicateEmail('');setDuplicateName('');
     const data=new FormData(event.currentTarget);
     try{
       await post('/accounts',{
@@ -745,17 +760,28 @@ function TeacherInviteDialog({colleges,onClose,onDone}:{colleges:College[];onClo
         last_name:data.get('last_name'),suffix:data.get('suffix'),role:'faculty',college_id:collegeId,
       });
       onDone();
-    }catch(err){setError(errorText(err))}
+    }catch(err){
+      const field=duplicateAccountField(err);
+      if(field==='email')setDuplicateEmail(errorText(err));
+      else if(field==='name'){
+        setDuplicateName(fullNameFromForm(data));
+        setError(errorText(err));
+      }else setError(errorText(err));
+    }
     finally{setBusy(false)}
   }
-  return <Dialog title="Add teacher" onClose={()=>busy?false:onClose()}>
+  return <Dialog title={duplicateName?`Add teacher - duplicate full name: ${duplicateName}`:'Add teacher'} onClose={()=>busy?false:onClose()}>
     <form onSubmit={submit}>
       <p className="muted">The teacher will receive an invitation at their institutional email address to verify the account and choose a password.</p>
-      <label>First name<input name="first_name" required maxLength={100} autoFocus/></label>
-      <label>Middle name<input name="middle_name" maxLength={100}/></label>
-      <label>Last name<input name="last_name" required maxLength={100}/></label>
-      <label>Generational suffix (optional)<input name="suffix" maxLength={20} placeholder="Jr., Sr., II"/></label>
-      <label>Email<input name="email" type="email" required maxLength={254}/></label>
+      <label>First name<input name="first_name" required maxLength={100} autoFocus onChange={()=>{setDuplicateName('');setError('')}}/></label>
+      <label>Middle name<input name="middle_name" maxLength={100} onChange={()=>{setDuplicateName('');setError('')}}/></label>
+      <label>Last name<input name="last_name" required maxLength={100} onChange={()=>{setDuplicateName('');setError('')}}/></label>
+      <label>Generational suffix (optional)<input name="suffix" maxLength={20} placeholder="Jr., Sr., II" onChange={()=>{setDuplicateName('');setError('')}}/></label>
+      <label>Email<input name="email" type="email" required maxLength={254}
+        aria-invalid={duplicateEmail?true:undefined}
+        aria-describedby={duplicateEmail?'teacher-invite-email-error':undefined}
+        onChange={()=>setDuplicateEmail('')}/></label>
+      {duplicateEmail&&<p id="teacher-invite-email-error" className="error account-duplicate-error" role="alert">{duplicateEmail}</p>}
       <label>College / program<select required value={collegeId} onChange={event=>setCollegeId(event.target.value)}>
         <option value="">Choose a college / program</option>{colleges.map(college=><option key={college.id} value={college.id}>{college.name}</option>)}
       </select></label>
@@ -771,10 +797,13 @@ function AddStudentDialog({sectionId,sectionName,onClose,onDone}:{
   sectionId:string;sectionName:string;onClose:()=>void;onDone:(displayName:string)=>void
 }){
   const [error,setError]=useState('');
+  const [duplicateEmail,setDuplicateEmail]=useState('');
+  const [duplicateStudentNumber,setDuplicateStudentNumber]=useState('');
+  const [duplicateName,setDuplicateName]=useState('');
   const [busy,setBusy]=useState(false);
   async function submit(event:FormEvent<HTMLFormElement>){
     event.preventDefault();
-    setBusy(true);setError('');
+    setBusy(true);setError('');setDuplicateEmail('');setDuplicateStudentNumber('');setDuplicateName('');
     const data=new FormData(event.currentTarget);
     try{
       const student=await post<{display_name:string}>(`/sections/${sectionId}/students`,{
@@ -783,18 +812,35 @@ function AddStudentDialog({sectionId,sectionName,onClose,onDone}:{
         email:data.get('email'),student_number:data.get('student_number'),
       });
       onDone(student.display_name);
-    }catch(err){setError(errorText(err))}
+    }catch(err){
+      const field=duplicateAccountField(err);
+      if(field==='email')setDuplicateEmail(errorText(err));
+      else if(field==='student_number')setDuplicateStudentNumber(errorText(err));
+      else if(field==='name'){
+        setDuplicateName(fullNameFromForm(data));
+        setError(errorText(err));
+      }
+      else setError(errorText(err));
+    }
     finally{setBusy(false)}
   }
-  return <Dialog title={`Add student to ${sectionName}`} onClose={()=>busy?false:onClose()}>
+  return <Dialog title={duplicateName?`Add student to ${sectionName} - duplicate full name: ${duplicateName}`:`Add student to ${sectionName}`} onClose={()=>busy?false:onClose()}>
     <form onSubmit={submit}>
       <p className="muted">The student will be enrolled in this section and receive an invitation to set a password.</p>
-      <label>First name<input name="first_name" required maxLength={100} autoFocus/></label>
-      <label>Middle name<input name="middle_name" maxLength={100}/></label>
-      <label>Last name<input name="last_name" required maxLength={100}/></label>
-      <label>Generational suffix (optional)<input name="suffix" maxLength={20} placeholder="Jr., Sr., II"/></label>
-      <label>Email<input name="email" type="email" required maxLength={254}/></label>
-      <label>Student number<input name="student_number" required maxLength={50}/></label>
+      <label>First name<input name="first_name" required maxLength={100} autoFocus onChange={()=>{setDuplicateName('');setError('')}}/></label>
+      <label>Middle name<input name="middle_name" maxLength={100} onChange={()=>{setDuplicateName('');setError('')}}/></label>
+      <label>Last name<input name="last_name" required maxLength={100} onChange={()=>{setDuplicateName('');setError('')}}/></label>
+      <label>Generational suffix (optional)<input name="suffix" maxLength={20} placeholder="Jr., Sr., II" onChange={()=>{setDuplicateName('');setError('')}}/></label>
+      <label>Email<input name="email" type="email" required maxLength={254}
+        aria-invalid={duplicateEmail?true:undefined}
+        aria-describedby={duplicateEmail?'student-email-error':undefined}
+        onChange={()=>setDuplicateEmail('')}/></label>
+      {duplicateEmail&&<p id="student-email-error" className="error account-duplicate-error" role="alert">{duplicateEmail}</p>}
+      <label>Student number<input name="student_number" required maxLength={50}
+        aria-invalid={duplicateStudentNumber?true:undefined}
+        aria-describedby={duplicateStudentNumber?'student-number-error':undefined}
+        onChange={()=>setDuplicateStudentNumber('')}/></label>
+      {duplicateStudentNumber&&<p id="student-number-error" className="error account-duplicate-error" role="alert">{duplicateStudentNumber}</p>}
       {error&&<p role="alert">{error}</p>}
       <div className="actions"><button type="button" disabled={busy} onClick={onClose}>Cancel</button>
         <button className="primary" disabled={busy}>{busy?'Adding…':'Add student'}</button></div>
@@ -1239,7 +1285,6 @@ function BulkAssignDialog({termId,termSequence,termLabel,sections,existing,initi
     </section>
     <div className="bulk-assignment-summary">
       <strong>{selectedSubjectCount} subject{selectedSubjectCount===1?'':'s'} selected</strong>
-      <strong>{offeringsCount} section assignment{offeringsCount===1?'':'s'} across {selectedSubjectCount} subject{selectedSubjectCount===1?'':'s'}</strong>
     </div>
     <p className="muted" title="Before saving, LearnSync checks for duplicate assignments, unavailable offerings, and sections already assigned to another faculty member. Subjects with a year-level placement only show sections for that year; an off-semester placement requires a reason. Nothing is saved unless every selected assignment is valid.">Assignments save only when all selected choices pass validation.</p>
     {error&&<p role="alert">{error}</p>}

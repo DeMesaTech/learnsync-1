@@ -59,8 +59,7 @@ export function FacultyProgress(){
       {s.name} ({c.students.filter(student=>belongsToSection(student,s)).length})
       </option>)}
     </select></label>}
-    <section className="panel"><p>Average completion: <strong>{average===null?'—':`${average}%`}</strong> (the mean of each student’s completed steps out of the steps that apply to them) · {inactive} enrolled student{inactive===1?'':'s'} with no recorded learning activity in the last 7 days.</p>
-      <p className="muted">No recorded activity means no tracked completion or submission—not attendance, effort, risk, or a grade.</p>
+    <section className="panel"><p title="Average completion is the mean of each student’s completed steps out of the steps that apply to them. No recorded activity means no tracked completion or submission—not attendance, effort, risk, or a grade.">Average completion: <strong>{average===null?'—':`${average}%`}</strong> · {inactive} enrolled student{inactive===1?'':'s'} with no recorded learning activity in the last 7 days.</p>
       {students.length===0?<p className="muted">{sectionId?'No enrolled students in this section.':'No enrolled students yet.'} <Link to={`/faculty/offerings/${offering.id}`}>See the roster</Link>.</p>:
         <div className="table-wrap" tabIndex={0} role="region" aria-label="Student progress"><table><thead><tr><th>Student</th><th>Done</th><th>Progress</th><th>Last activity</th><th>Past 7 days</th></tr></thead><tbody>
           {students.map(s=><tr key={s.student_id}><td><Link state={here} to={`/faculty/offerings/${offering.id}/students/${s.student_id}`}>{s.student}</Link><br/><span className="muted">{s.student_number}</span></td><td>{s.done}/{s.total}</td><td>{s.percent===null?'—':`${s.percent}%`}</td><td>{ago(s.last_activity_at)}{s.inactive&&<> <span className="badge">No recorded activity</span></>}</td><td>{s.recent_events}</td></tr>)}</tbody></table></div>}

@@ -79,6 +79,30 @@ def test_adding_a_student_rejects_duplicate_section_account_details(db, world):
         Account.email == "new.student@example.com")) is None
 
 
+def test_adding_a_student_rejects_duplicate_full_name(db, world):
+    from app.features.accounts.models import Account
+
+    existing = Account(
+        email="full.name.existing@example.com", display_name="MATCH, UNIQUE A.",
+        first_name="Unique", middle_name="Avery", last_name="Match",
+        role="student", student_number="NAME-EXISTING", status="invited",
+    )
+    db.add(existing)
+    db.commit()
+    email = "full.name.duplicate@example.com"
+
+    response = world["admin"].post(
+        f"/api/sections/{world['sections'][0]['id']}/students", {
+            "first_name": "unique", "middle_name": "AVERY", "last_name": "MATCH",
+            "email": email, "student_number": "NAME-DUPLICATE",
+        })
+
+    assert response.status_code == 409
+    assert response.json()["error"]["code"] == "name_exists"
+    assert "MATCH, UNIQUE A." in response.json()["error"]["message"]
+    assert db.scalar(select(Account.id).where(Account.email == email)) is None
+
+
 def test_adding_a_student_requires_an_active_term(db, world):
     from app.features.academics.models import AcademicTerm
     from app.features.accounts.models import Account

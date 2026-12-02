@@ -1,7 +1,7 @@
 import {useEffect,useRef,type ReactNode} from 'react';
 import {useConfirm} from './confirm';
 /** Native modal dialog. Escape and × ask before throwing away anything typed; the Cancel button inside a form is an explicit choice and does not. */
-export function Dialog({title,onClose,children,className,confirmOnClose=true,headerContent,dismissible=true}:{title:string;onClose:()=>void|boolean|Promise<void|boolean>;children:ReactNode;className?:string;confirmOnClose?:boolean;headerContent?:ReactNode;dismissible?:boolean}){
+export function Dialog({title,onClose,children,className,confirmOnClose=true,headerContent,dismissible=true}:{title:ReactNode;onClose:()=>void|boolean|Promise<void|boolean>;children:ReactNode;className?:string;confirmOnClose?:boolean;headerContent?:ReactNode;dismissible?:boolean}){
   const ask=useConfirm();
  const ref=useRef<HTMLDialogElement>(null);const dirty=useRef(false);
  useEffect(()=>{const d=ref.current;const origin=document.activeElement as HTMLElement|null;d?.showModal();return()=>{d?.close();origin?.focus()}},[]);

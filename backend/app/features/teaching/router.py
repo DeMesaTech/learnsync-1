@@ -228,6 +228,14 @@ def archive_announcement(offering_id: UUID, announcement_id: UUID, actor=Depends
     return announcements.view(db, a)
 
 
+@router.post("/teach/offerings/{offering_id}/announcements/{announcement_id}/restore")
+def restore_announcement(offering_id: UUID, announcement_id: UUID, actor=Depends(faculty),
+                          db: Session = Depends(get_db)):
+    _, a = announcement_of(db, offering_id, announcement_id, actor)
+    announcements.restore(db, actor, a)
+    return announcements.view(db, a)
+
+
 # ---------------- student: published content only ----------------
 
 @router.get("/learn/offerings/{offering_id}")

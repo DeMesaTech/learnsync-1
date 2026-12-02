@@ -29,7 +29,7 @@ const STEPS = [
   ['grading', 'Grading'],
   ['plan', 'Assessments'],
   ['schedule', 'Schedule'],
-  ['review', 'Review'],
+  ['review', 'Summary'],
 ] as const;
 type Step = (typeof STEPS)[number][0];
 const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
@@ -412,7 +412,7 @@ function Flow({offering,draft,published,initialStep,warnings,onChanged,onFinishe
       <fieldset><legend>Class days</legend><div className="chips">{DAYS.map((d,i)=><label className="inline" key={d}><input type="checkbox" checked={(days&(1<<i))!==0} onChange={e=>setDays(e.target.checked?days|(1<<i):days&~(1<<i))}/> {d}</label>)}</div></fieldset></section>}
 
     {step==='review'&&<>
-      <section className="panel"><h3>Review</h3><ul className="rows">
+      <section className="panel"><h3>Summary</h3><ul className="rows">
         <li><strong>Outline</strong><span className="muted">{outline.chapters.filter(c=>c.title.trim()).length} chapter{outline.chapters.length===1?'':'s'}, {topics} topic{topics===1?'':'s'}</span></li>
         <li><strong>Grading</strong><span className="muted">{grading_policy&&grading_policy.categories.length>0
           ?`${grading_policy.categories.map(c=>`${c.label} ${c.weight}%`).join(' · ')} · Attendance: ${grading_policy.categories.find(category=>category.key===attendanceCategoryKey)?.label??'not included'}`

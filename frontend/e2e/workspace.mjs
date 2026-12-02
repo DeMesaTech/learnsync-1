@@ -1,5 +1,5 @@
 // Classroom-shaped workspace: the old addresses still land in the right place and light the right tab, the type pills
-// follow you into lessons and work, People and Grades keep their sub-tabs, teachers can reorder, and the To review page loads.
+// follow you into lessons and work, Students and Grades keep their sub-tabs, teachers can reorder, and the To review page loads.
 // SELF-PROVISIONING (it publishes two lessons), so run it ONLY against a disposable database that already has an offering
 // taught by faculty1@example.com with enrolled students (for example after `npm run e2e:attendance`).
 // Refuses unless WORKSPACE_E2E_DISPOSABLE=1.
@@ -32,8 +32,8 @@ try{
 
   // ---- teacher: old addresses
   const fac=[[`${fb}/content`,`${fb}/classwork`,'Classwork'],[`${fb}/assessments`,`${fb}/classwork?type=quiz`,'Classwork'],[`${fb}/announcements`,`${fb}/stream`,'Stream'],
-    [`${fb}/grades`,`${fb}/gradebook`,'Grades'],[`${fb}/class-standing`,`${fb}/class-standing`,'Grades'],[`${fb}/attendance`,`${fb}/attendance`,'People'],
-    [`${fb}/progress`,`${fb}/progress`,'People'],[fb,fb,'People'],[`${fb}/syllabus`,`${fb}/syllabus`,'Classwork']];
+    [`${fb}/grades`,`${fb}/gradebook`,'Grades'],[`${fb}/class-standing`,`${fb}/class-standing`,'Grades'],[`${fb}/attendance`,`${fb}/attendance`,'Students'],
+    [`${fb}/progress`,`${fb}/progress`,'Students'],[fb,fb,'Students'],[`${fb}/syllabus`,`${fb}/syllabus`,'Classwork']];
   for(const [from,to,tab] of fac){await teach.goto(from);await teach.waitForLoadState('networkidle');
     const label=await activeTab(teach).catch(()=>'(none)');
     check(`teacher ${from.replace(fb,'.')||'.'} lands on ${to.replace(fb,'.')||'.'} under the ${tab} tab`,where(teach)===to&&label===tab,`${where(teach).replace(fb,'.')} / ${label}`)}
@@ -50,7 +50,10 @@ try{
 
   // ---- teacher: pills, status filter, reorder
   await teach.goto(`${fb}/classwork?type=lesson`);await teach.getByRole('heading',{name:'Not under a topic'}).waitFor();
-  check('the teacher sees Lessons, Quizzes, Activities, Exams and Syllabus pills',(await teach.locator('nav[aria-label="Classwork type"] a').allInnerTexts()).map(t=>t.replace(/\d+|\s/g,'')).join(',')==='Lessons,Quizzes,Activities,Exams,Syllabus');
+  const materialMenu=teach.locator('.chapter-material-dropdown').first();
+  if(await materialMenu.count())await materialMenu.locator('summary').click();
+  check('Classwork does not offer announcements as materials',await teach.getByText('Announcements',{exact:true}).count()===0);
+  check('the teacher sees Lessons, Quizzes, Activities and Syllabus pills',(await teach.locator('nav[aria-label="Classwork type"] a').allInnerTexts()).map(t=>t.replace(/\d+|\s/g,'')).join(',')==='Lessons,Quizzes,Activities,Syllabus');
   await teach.getByRole('button',{name:'Reorder'}).first().click();
   await teach.getByRole('button',{name:`Move ${B} up`}).click();
   await teach.getByText(`Moved “${B}” up`,{exact:false}).waitFor();
