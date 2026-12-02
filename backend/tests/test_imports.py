@@ -444,6 +444,26 @@ def test_faculty_import_validation_and_role_access(stage):
 
 # ---------- prospectus ----------
 
+def test_docx_accepts_compound_subject_codes(tmp_path):
+    doc = Document()
+    doc.add_paragraph("2nd YEAR — 1st Semester")
+    table = doc.add_table(rows=1, cols=6)
+    for cell, value in zip(table.rows[0].cells,
+                           ("Subject Code", "Descriptive Title", "Lec", "Lab", "Units", "Pre-Requisite")):
+        cell.text = value
+    for values in (
+            ("TTL 2 / EL 120", "Technology for Teaching and Learning 2", "2", "1", "3", "TTL 1"),):
+        for cell, value in zip(table.add_row().cells, values):
+            cell.text = value
+
+    path = tmp_path / "compound-code.docx"
+    doc.save(path)
+    draft, warnings = documents.parse_prospectus(documents.read_lines(path, ".docx"))
+
+    assert [(row["code"], row["year_level"], row["semester"]) for row in draft] == [
+        ("TTL 2 / EL 120", 2, 1)]
+    assert warnings == []
+
 def test_docx_subject_rows_keep_their_year_and_semester_heading(tmp_path):
     doc = Document()
     sections = [

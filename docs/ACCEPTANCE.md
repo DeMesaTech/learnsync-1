@@ -899,6 +899,11 @@ Implementation started 2026-10-06. No milestone is yet accepted.
 - Passed: the supplied Sectioning workbook produced 806 rows from all 20 worksheets; its first student's first, middle, and last name were assembled in order. Direct split-name cases, backend Ruff, frontend lint/build, and `git diff --check` passed.
 - Not run: API pytest is blocked by the configured test Postgres timing out during migration setup.
 
+### 2026-12-03 (compound DOCX prospectus subject codes)
+- Added support for compound subject codes separated by `/`, such as `TTL 2 / EL 120`.
+- Verified the exact supplied `BSED- English.docx`: 48 subject rows extracted and no unreadable-row warnings.
+- Focused regression tests passed: compound-code parsing and existing year/semester heading parsing.
+
 ### 2026-10-13 (DOCX prospectus row extraction)
 - Fixed DOCX parsing to preserve paragraph/table order, associate each heading with the subject table immediately following it, and extract subject code/title/units from their labeled columns. Expanded subject-code matching for multi-part codes such as `GEN ED 001` and `SPT ELEC 343`.
 - Added a regression test covering headings across all six year/semester combinations.

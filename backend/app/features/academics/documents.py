@@ -197,7 +197,8 @@ SEM_WORDS = {"first": 1, "1st": 1, "second": 2, "2nd": 2, "third": 3, "3rd": 3}
 YEAR_RE = re.compile(r"\b(first|second|third|fourth|fifth|1st|2nd|3rd|4th|5th)\s+year\b", re.IGNORECASE)
 SEM_RE = re.compile(r"\b(first|second|third|1st|2nd|3rd)\s+(?:semester|sem|term)\b"
                     r"|\b(?:semester|sem|term)\s*([123])\b", re.IGNORECASE)
-CODE = r"[A-Z]{1,6}(?:[ \-][A-Z]{1,6}){0,2}[ \-]?\d{1,4}[A-Z]?"
+SUBJECT_CODE_PART = r"[A-Z]{1,6}(?:[ \-][A-Z]{1,6}){0,2}[ \-]?\d{1,4}[A-Z]?"
+CODE = rf"{SUBJECT_CODE_PART}(?:\s*/\s*{SUBJECT_CODE_PART})*"
 ROW_RE = re.compile(rf"^\s*(?P<code>{CODE})\s+(?P<title>.+?)\s+(?P<units>\d{{1,2}}(?:\.\d)?)"
                     r"(?:\s+\d{1,3}(?:\.\d)?){0,3}\s*$", re.IGNORECASE)
 LOOKS_LIKE_ROW = re.compile(rf"^\s*{CODE}\s+\S", re.IGNORECASE)
