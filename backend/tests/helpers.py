@@ -34,6 +34,8 @@ class Api:
         return self.c.get(url, headers=self.h)
 
     def post(self, url, json=None):
+        if url.startswith("/api/terms/") and url.endswith("/close") and json is None:
+            json = {"password": PASSWORD}
         return self.c.post(url, headers=self.h, json=json)
 
     def put(self, url, json=None):

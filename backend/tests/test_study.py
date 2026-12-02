@@ -332,12 +332,10 @@ def test_study_eligibility_ownership_and_privacy(db, course, ai, monkeypatch):
     assert st1.get(f"{base}/{cid}").status_code == 200
     reopened = course["admin"].post(
         f"/api/terms/{course['term']['id']}/reopen", {"reason": "Test"})
-    assert reopened.status_code == 200
-    assert reopened.json()["status"] == "active"
-    s1 = course["students"][0]
-    course["admin"].delete(f"/api/sections/{course['sec_a']['id']}/members/{s1.id}?reason=Left%20the%20programme")
-    assert ask(st1, course, cid, "What is a market?").status_code == 404                # withdrawn: nothing new
-    assert st1.get(f"{base}/{cid}").status_code == 200                                  # but their own history is theirs
+    assert reopened.status_code == 409
+    assert reopened.json()["error"]["code"] == "term_auto_managed"
+    assert ask(st1, course, cid, "What is a market?").status_code == 200
+    assert st1.get(f"{base}/{cid}").status_code == 200
 
 
 def test_a_student_can_delete_their_own_conversation_and_nothing_else(db, course, ai):

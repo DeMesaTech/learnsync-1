@@ -1,4 +1,4 @@
-"""Skeleton-first setup: planned drafts, class meeting days, and copying a previous subject into an empty one."""
+"""Skeleton-first setup: planned drafts, class meeting days, and copying setup without course items."""
 from helpers import POLICY, make_account
 from test_assessments import make_manual, make_quiz, republish_policy, second_offering
 from test_dashboard import home
@@ -74,7 +74,7 @@ def test_meeting_days_are_stored_per_subject_by_its_teacher_only(db, graded):
     assert c["fac"].get(f"/api/offerings/{oid}").json()["meeting_days"] == 21
 
 
-def test_copying_a_previous_subject_fills_an_empty_one_with_drafts_only(db, graded):
+def test_copying_a_previous_subject_copies_setup_without_items(db, graded):
     c, oid = graded, graded["oid"]
     lesson = new_item(c, "lesson", "Starting a venture")
     assert edit_and_publish(c, lesson["id"], title="Starting a venture", body_html="<p>A venture starts with a problem.</p>").status_code == 200
@@ -89,26 +89,25 @@ def test_copying_a_previous_subject_fills_an_empty_one_with_drafts_only(db, grad
     assert c["fac"].post(base(oid) + f"/items/{filed['id']}/draft/publish", {"expected_counter": saved}).status_code == 200
     make_quiz(c, title="Quiz 1", category_key="quiz", period="midterm")
     make_manual(c, "activity", "Poster", points="10", category_key="activity", period="midterm")
+    assert c["fac"].put(base(oid) + "/schedule", {"meeting_days": 21}).status_code == 200
     before = len(c["fac"].get(base(oid) + "/assessments").json())
 
     target = second_offering(c)
     done = c["fac"].post(base(target) + f"/copy-from/{oid}")
     assert done.status_code == 201, done.text
-    assert done.json() == {"syllabus": True, "items": 3, "assessments": 2, "skipped_files": 0}
+    assert done.json() == {"syllabus": True, "meeting_days": 21}
 
     syllabus = c["fac"].get(base(target) + "/syllabus").json()
+    source_syllabus = c["fac"].get(base(oid) + "/syllabus").json()
     assert syllabus["published"] is None and syllabus["draft"]["grading_policy"] == POLICY         # a draft: publishing re-confirms it
+    assert syllabus["draft"]["outline"] == source_syllabus["published"]["outline"]
     items = c["fac"].get(base(target) + "/items").json()
-    assert len(items) == 3 and all(i["published"] is None and i["draft"] for i in items)
-    copied_file = next(i for i in items if i["kind"] == "file")["draft"]["file"]["id"]
-    assert copied_file != source_file and c["fac"].get(f"/api/files/{copied_file}/download").status_code == 200
-    assert next(i for i in items if i["kind"] == "reference")["draft"]["reference_url"] == "https://example.com/read"
+    assert items == []
     assessments = c["fac"].get(base(target) + "/assessments").json()
-    assert len(assessments) == 2 and all(a["published"] is None and a["section_ids"] == [] for a in assessments)
-    quiz = next(a for a in assessments if a["kind"] == "online_quiz")["draft"]
-    assert len(quiz["questions"]) == 3 and quiz["deadline"] is None and quiz["available_from"] is None
-    assert c["st1"].get(f"/api/learn/offerings/{target}/items").json() == []                      # students see none of it
+    assert assessments == []
+    assert c["fac"].get(f"/api/offerings/{target}").json()["meeting_days"] == 21
     assert len(c["fac"].get(base(oid) + "/assessments").json()) == before                          # the source is untouched
+    assert c["fac"].get(f"/api/files/{source_file}/download").status_code == 200
 
 
 def test_copying_is_refused_for_a_non_empty_subject_the_same_subject_and_someone_elses(db, graded):

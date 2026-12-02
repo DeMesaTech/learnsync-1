@@ -691,6 +691,23 @@ dialog.ai-quiz-dialog {
   margin: 14px 0
 }
 
+.import-row-details,
+.import-error-rows {
+  margin-top: 14px;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px
+}
+
+.import-row-details .table-wrap,
+.import-error-rows .table-wrap {
+  margin-top: 8px
+}
+
+.import-error-rows h3 {
+  margin: 0
+}
+
 .import-dialog .teacher-import-actions {
   position: sticky;
   bottom: -24px;

@@ -88,7 +88,7 @@ def set_schedule(offering_id: UUID, data: ScheduleInput, actor=Depends(faculty),
 
 @router.post(T + "/copy-from/{source_id}", status_code=201)
 def copy_subject(offering_id: UUID, source_id: UUID, actor=Depends(faculty), db: Session = Depends(get_db)):
-    """Copy one of the teacher's own earlier subjects into this EMPTY one, as drafts only."""
+    """Copy syllabus setup and class days from one of the teacher's own earlier subjects."""
     return planning.copy_from(db, actor, own(db, offering_id, actor), own(db, source_id, actor, write=False))
 
 
@@ -124,6 +124,21 @@ def save_draft(offering_id: UUID, assessment_id: UUID, data: AssessmentDraftSave
                actor=Depends(faculty), db: Session = Depends(get_db)):
     offering, a = assessment_of(db, offering_id, assessment_id, actor)
     return definitions.save_draft(db, actor, offering, a, data)
+
+
+@router.post(T + "/assessments/{assessment_id}/draft/attachment")
+def upload_attachment(offering_id: UUID, assessment_id: UUID, file: UploadFile = File(...),
+                     expected_counter: int = Form(...), actor=Depends(faculty),
+                     db: Session = Depends(get_db)):
+    _, a = assessment_of(db, offering_id, assessment_id, actor)
+    return definitions.set_attachment(db, actor, a, file, expected_counter)
+
+
+@router.delete(T + "/assessments/{assessment_id}/draft/attachment")
+def remove_attachment(offering_id: UUID, assessment_id: UUID, expected_counter: int,
+                      actor=Depends(faculty), db: Session = Depends(get_db)):
+    _, a = assessment_of(db, offering_id, assessment_id, actor)
+    return definitions.remove_attachment(db, actor, a, expected_counter)
 
 
 @router.post(T + "/assessments/{assessment_id}/draft/review")

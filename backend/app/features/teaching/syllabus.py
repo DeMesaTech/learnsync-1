@@ -237,7 +237,8 @@ def publish(db, actor, offering, expected_counter):
                LearningItemRevision.anchor_node_id.is_not(None),
                LearningItemRevision.anchor_node_id.not_in(ids or {""}))).all()
     if orphaned:
-        problems.append("These items point at topics you removed; re-attach or archive them: "
+        problems.append("These lessons and materials are linked to topics removed from this outline. "
+                        "Move them to a current topic or archive them: "
                         + ", ".join(sorted(set(orphaned))) + ".")
     if problems:
         fail(422, "syllabus_incomplete", " ".join(problems))

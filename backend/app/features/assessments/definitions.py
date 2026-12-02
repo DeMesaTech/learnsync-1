@@ -7,8 +7,10 @@ from sqlalchemy import delete, func, select, text, update
 from app.errors import fail
 from app.features.accounts.commands import audit
 from app.features.accounts.models import now
+from app.features.files.models import StoredFile
+from app.features.files.storage import save_upload
 from app.features.study.models import AiGeneration
-from app.features.teaching.items import check_sections, outline_ids
+from app.features.teaching.items import MATERIAL_TYPES, check_sections, outline_ids
 
 from .models import (
     ActivitySubmission,
@@ -61,9 +63,15 @@ def question_view(q):
             "duration_seconds": q.duration_seconds, "source": q.source}
 
 
+def attachment_view(db, file_id):
+    file = db.get(StoredFile, file_id) if file_id else None
+    return {"id": file.id, "name": file.original_name, "size": file.size} if file else None
+
+
 def rev_view(db, rev):
     return {"version": rev.version, "state": rev.state, "counter": rev.draft_counter,
             "title": rev.title, "instructions": rev.instructions,
+            "attachment": attachment_view(db, rev.attachment_file_id),
             "category_key": rev.category_key, "period": rev.period, "max_points": rev.max_points,
             "available_from": rev.available_from, "deadline": rev.deadline,
             "allow_late": rev.allow_late, "max_attempts": rev.max_attempts,
@@ -177,6 +185,7 @@ def start_draft(db, actor, assessment):
         max_points=base.max_points, available_from=base.available_from, deadline=base.deadline,
         allow_late=base.allow_late, max_attempts=base.max_attempts, score_rule=base.score_rule,
         include_in_grade=base.include_in_grade, anchor_node_id=base.anchor_node_id,
+        attachment_file_id=base.attachment_file_id,
         ai_generated=base.ai_generated, ai_language=base.ai_language)   # a new draft needs a fresh review
     db.add(draft)
     db.flush()
@@ -217,6 +226,32 @@ def save_draft(db, actor, offering, assessment, data):
     db.commit()
     return {"counter": draft.draft_counter, "updated_at": draft.updated_at,
             "max_points": draft.max_points}
+
+
+def set_attachment(db, actor, assessment, upload, expected_counter):
+    draft = locked_draft(db, assessment, expected_counter)
+    file = save_upload(db, upload, "assessment_attachment", actor, MATERIAL_TYPES)
+    previous_file_id = draft.attachment_file_id
+    draft.attachment_file_id = file.id
+    draft.draft_counter += 1
+    audit(db, actor, "assessment.attachment_uploaded", "assessment", assessment.id,
+          {"revision_id": str(draft.id), "file_id": str(file.id),
+           "replaced_file_id": str(previous_file_id) if previous_file_id else None})
+    db.commit()
+    return {"counter": draft.draft_counter, "attachment": attachment_view(db, file.id)}
+
+
+def remove_attachment(db, actor, assessment, expected_counter):
+    draft = locked_draft(db, assessment, expected_counter)
+    if draft.attachment_file_id is None:
+        return {"counter": draft.draft_counter, "attachment": None}
+    removed_file_id = draft.attachment_file_id
+    draft.attachment_file_id = None
+    draft.draft_counter += 1
+    audit(db, actor, "assessment.attachment_removed", "assessment", assessment.id,
+          {"revision_id": str(draft.id), "file_id": str(removed_file_id)})
+    db.commit()
+    return {"counter": draft.draft_counter, "attachment": None}
 
 
 def review(db, actor, assessment, expected_counter):

@@ -669,7 +669,7 @@ def test_inactive_term_blocks_every_teaching_write_but_not_reads(course, monkeyp
     assert course["st1"].get(learn(course, "/syllabus")).json()["published"]["version"] == 1
     reopened = course["admin"].post(f"/api/terms/{term_id}/reopen", {"reason": "Fix typo"})
     assert reopened.status_code == 409
-    assert reopened.json()["error"]["code"] == "term_outside_schedule"
+    assert reopened.json()["error"]["code"] == "term_auto_managed"
     assert fac.post(t(course, "/syllabus/draft")).status_code == 409
 
 

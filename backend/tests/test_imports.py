@@ -7,7 +7,7 @@ from helpers import Api, make_account
 from sqlalchemy import func, select
 
 from app.config import settings
-from app.features.academics import documents
+from app.features.academics import calendar, documents
 from app.features.academics.models import College, ProspectusImport, Subject
 from app.features.accounts import commands as account_commands
 from app.features.accounts.models import Account, AccountToken
@@ -23,13 +23,18 @@ def stage(db, actors, tmp_path, monkeypatch):
     admin = Api("admin@example.com")
     college = admin.post("/api/colleges", {
         "code": "BSE", "name": "College of Business and Entrepreneurship"}).json()
+    today = calendar.school_today()
+    start_year = today.year if today.month >= 5 else today.year - 1
+    end_year = start_year + 1
     year = admin.post("/api/school-years", {
-        "label": "2026-2027", "start_date": "2026-06-01", "end_date": "2027-04-30",
-        "terms": [{"name": "First Semester", "sequence": 1, "start_date": "2026-06-01",
-                   "end_date": "2026-10-31"},
-                  {"name": "Second Semester", "sequence": 2, "start_date": "2026-11-01",
-                   "end_date": "2027-04-30"}]}).json()
-    term = year["terms"][0]
+        "label": f"{start_year}-{end_year}",
+        "start_date": f"{start_year}-05-01", "end_date": f"{end_year}-04-30",
+        "terms": [{"name": "First Semester", "sequence": 1,
+                   "start_date": f"{start_year}-05-01", "end_date": f"{start_year}-10-31"},
+                  {"name": "Second Semester", "sequence": 2,
+                   "start_date": f"{start_year}-11-01", "end_date": f"{end_year}-04-30"}]}).json()
+    term = next(item for item in year["terms"]
+                if item["start_date"] <= today.isoformat() <= item["end_date"])
     assert admin.post(f"/api/terms/{term['id']}/schedule").status_code == 200
     assert admin.post(f"/api/terms/{term['id']}/activate").status_code == 200
     sections = {n: admin.post(f"/api/terms/{term['id']}/sections",
@@ -44,8 +49,10 @@ CSV = (b"student_number,email,display_name,section\r\n"
        b"2026-003,cara@example.com,Cara Dela Cruz,\r\n")
 
 
-def upload(stage, content=CSV, name="students.csv", term=True):
+def upload(stage, content=CSV, name="students.csv", term=True, section_id=None):
     data = {"term_id": stage["term"]["id"]} if term else {}
+    if section_id:
+        data["section_id"] = section_id
     return stage["admin"].upload("/api/student-imports", name, content, data)
 
 
@@ -74,6 +81,27 @@ def test_student_import_preview_then_commit(db, stage):
     assert ana.role == "student" and ana.status == "invited" and ana.student_number == "2026-001"
     members = stage["admin"].get(f"/api/sections/{stage['sections']['1A']['id']}/members").json()
     assert sorted(m["display_name"] for m in members) == ["Ana Reyes", "Ben Cruz"]
+
+
+def test_student_import_from_section_excludes_other_sections(db, stage):
+    content = (b"student_number,email,display_name,section\n"
+               b"SCOPED-1,one@example.com,One Student,1A\n"
+               b"SCOPED-2,two@example.com,Two Student,1B\n"
+               b"SCOPED-3,three@example.com,Three Student,\n")
+    selected = stage["sections"]["1A"]["id"]
+
+    preview_response = upload(stage, content, section_id=selected)
+    assert preview_response.status_code == 201, preview_response.text
+    preview = preview_response.json()
+    assert preview["summary"] == {"new": 2, "existing": 0, "errors": 0, "total": 2}
+    assert {row["section"] for row in preview["rows"]} == {"1A"}
+
+    committed = stage["admin"].post(f"/api/student-imports/{preview['id']}/commit")
+    assert committed.status_code == 200, committed.text
+    assert committed.json()["created"] == 2
+    assert len(stage["admin"].get(f"/api/sections/{selected}/members").json()) == 2
+    assert stage["admin"].get(
+        f"/api/sections/{stage['sections']['1B']['id']}/members").json() == []
 
 
 def test_student_import_skips_error_rows_and_commits_valid_rows(db, stage):

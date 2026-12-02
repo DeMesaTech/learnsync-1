@@ -213,18 +213,7 @@ function Start({
     autoStartRequested.current = true;
     void blank();
   }, [autoStart, blank]);
-  const copy = () =>
-    run(async () => {
-      const r = await post<{ items: number; assessments: number; skipped_files: number }>(
-        `/teach/offerings/${offering.id}/copy-from/${source}`,
-        {},
-      );
-      if (r.skipped_files) {
-        setWarnings([
-          `${r.skipped_files} file${r.skipped_files === 1 ? ' was' : 's were'} not copied because the original could not be found.`,
-        ]);
-      }
-    });
+  const copy = () => run(() => post(`/teach/offerings/${offering.id}/copy-from/${source}`, {}));
   const importFile = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     const form = new FormData(e.currentTarget);
@@ -256,7 +245,9 @@ function Start({
         <div className="cards">
           <section className="panel">
             <h3>Copy a previous subject</h3>
-            <p className="muted">Copies outline and course materials as drafts, never students, dates, scores, or attempts.</p>
+            <p className="muted">
+              Copies the syllabus outline, grading policy, and class days. Lessons, files, links, and assessments are not copied.
+            </p>
             {mine.isPending ? (
               <p>Loading…</p>
             ) : earlier.length === 0 ? (

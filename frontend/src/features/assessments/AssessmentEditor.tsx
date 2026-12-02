@@ -1,7 +1,7 @@
 import {useCallback,useEffect,useRef,useState} from 'react';
 import {Link,useNavigate,useOutletContext,useParams} from 'react-router-dom';
 import {useQuery} from '@tanstack/react-query';
-import {api,post,send,errorText,ApiError} from '../../app/api';
+import {api,post,send,upload,errorText,ApiError} from '../../app/api';
 import {Dialog} from '../../components/Dialog';
 import {queryClient,useAuth} from '../../app/providers';
 import {catOfKind} from '../../components/ClassworkTypes';
@@ -12,7 +12,7 @@ import {DraftNotices,SaveIndicator,draftKey,useAutosave,useFlushOnLeave} from '.
 import {nodeLabels,type SyllabusState} from '../teaching/types';
 import {usePolicy} from './Assessments';
 import {QuestionList} from './QuestionEditor';
-import {KIND_LABEL,toIso,toLocal,type Assessment,type AssessmentRev,type DraftContent,type Question} from './types';
+import {KIND_LABEL,toIso,toLocal,type Assessment,type AssessmentFile,type AssessmentRev,type DraftContent,type Question} from './types';
 
 const toContent=(r:AssessmentRev):DraftContent=>({title:r.title,instructions:r.instructions,category_key:r.category_key??'',period:r.period??'',max_points:String(r.max_points??0),available_from:toLocal(r.available_from),deadline:toLocal(r.deadline),allow_late:r.allow_late,max_attempts:r.max_attempts,score_rule:r.score_rule,include_in_grade:r.include_in_grade,anchor_node_id:r.anchor_node_id,questions:r.questions.map(q=>({...q,duration_seconds:q.duration_seconds??300}))});
 const toPayload=(v:DraftContent,counter:number)=>({expected_counter:counter,title:v.title,instructions:v.instructions,category_key:v.category_key||null,period:v.period||null,max_points:v.max_points||'0',available_from:toIso(v.available_from),deadline:toIso(v.deadline),allow_late:v.allow_late,max_attempts:v.max_attempts,score_rule:v.score_rule,include_in_grade:v.include_in_grade,anchor_node_id:v.anchor_node_id,questions:v.questions.map(q=>({...q,points:String(q.points||0)}))});
@@ -163,6 +163,9 @@ function Editor({offering,assessment,refetch,modal=false,onDone,onFlushReady}:{o
   const [message,setMessage]=useState('');
   const [publishConflict,setPublishConflict]=useState(false);
   const [loadingLatest,setLoadingLatest]=useState(false);
+  const [uploadingAttachment,setUploadingAttachment]=useState(false);
+  const [attachment,setAttachment]=useState<AssessmentFile|null>(draft.attachment);
+  const attachmentInput=useRef<HTMLInputElement>(null);
   const [step,setStep]=useState<QuizStep>('basics');
   const [sections,setSections]=useState(assessment.section_ids);
   const [reviewedAt,setReviewedAt]=useState<number|null>(draft.reviewed?draft.counter:null);
@@ -182,19 +185,55 @@ function Editor({offering,assessment,refetch,modal=false,onDone,onFlushReady}:{o
   const index=QUIZ_STEPS.findIndex(s=>s[0]===step);
   const finish=()=>onDone?onDone():navigate(back);
 
-  async function serverDraft(){const fresh=await api<Assessment>(base);if(!fresh.draft)throw new Error('The draft no longer exists.');return {value:toContent(fresh.draft),counter:fresh.draft.counter}}
+  async function serverDraft(){const fresh=await api<Assessment>(base);if(!fresh.draft)throw new Error('The draft no longer exists.');setAttachment(fresh.draft.attachment);return {value:toContent(fresh.draft),counter:fresh.draft.counter}}
   async function loadLatestDraft(){
     setLoadingLatest(true);
     try{
       const fresh=await api<Assessment>(base);
       if(!fresh.draft)throw new Error('The draft no longer exists.');
       auto.useServer(toContent(fresh.draft),fresh.draft.counter);
+      setAttachment(fresh.draft.attachment);
       setReviewedAt(fresh.draft.reviewed?fresh.draft.counter:null);
       await refetch();
       setPublishConflict(false);
       setMessage('');
     }catch(error){setMessage(errorText(error))}
     finally{setLoadingLatest(false)}
+  }
+  async function uploadAssessmentAttachment(file:File|null){
+    if(!file)return;
+    setMessage('');
+    if(!await auto.flush()){
+      setMessage('Resolve the save problem above before uploading a file.');
+      if(attachmentInput.current)attachmentInput.current.value='';
+      return;
+    }
+    setUploadingAttachment(true);
+    const form=new FormData();
+    form.append('file',file);
+    form.append('expected_counter',String(auto.counter()));
+    try{
+      const result=await upload<{counter:number;attachment:AssessmentFile}>(`${base}/draft/attachment`,form);
+      auto.adoptCounter(result.counter);
+      setAttachment(result.attachment);
+      setReviewedAt(null);
+      await queryClient.invalidateQueries({queryKey:['assessment',assessment.id]});
+    }catch(e){setMessage(errorText(e))}
+    finally{setUploadingAttachment(false);if(attachmentInput.current)attachmentInput.current.value=''}
+  }
+  async function removeAssessmentAttachment(){
+    setMessage('');
+    if(!await auto.flush()){setMessage('Resolve the save problem above before removing the file.');return}
+    setUploadingAttachment(true);
+    try{
+      const result=await send<{counter:number;attachment:null}>(
+        'DELETE',`${base}/draft/attachment?expected_counter=${auto.counter()}`);
+      auto.adoptCounter(result.counter);
+      setAttachment(null);
+      setReviewedAt(null);
+      await queryClient.invalidateQueries({queryKey:['assessment',assessment.id]});
+    }catch(e){setMessage(errorText(e))}
+    finally{setUploadingAttachment(false)}
   }
   async function publish(){
     setMessage('');
@@ -255,6 +294,8 @@ function Editor({offering,assessment,refetch,modal=false,onDone,onFlushReady}:{o
   const essentials=<section className="panel">
     <label>Title<input value={v.title} maxLength={200} onChange={e=>set({title:e.target.value})}/></label>
     <label>Instructions for students<textarea value={v.instructions} maxLength={10000} onChange={e=>set({instructions:e.target.value})}/></label>
+    {attachment&&<p><a href={`/api/files/${attachment.id}/download`}>{attachment.name}</a> <button type="button" disabled={uploadingAttachment} onClick={()=>void removeAssessmentAttachment()}>Remove attachment</button></p>}
+    <label>Upload or replace a file for students<input ref={attachmentInput} type="file" accept=".pdf,.docx,.pptx,.xlsx,.png,.jpg,.jpeg" disabled={uploadingAttachment} onChange={e=>void uploadAssessmentAttachment(e.target.files?.[0]??null)}/></label>
     <label className="inline"><input type="checkbox" checked={v.include_in_grade} onChange={e=>set({include_in_grade:e.target.checked})}/> Counts toward the grade</label>
     {v.include_in_grade&&<div className="grid-2">
       <label>Grading category<select value={v.category_key} onChange={e=>set({category_key:e.target.value})}><option value="">Choose…</option>

@@ -1,5 +1,33 @@
 # Acceptance status
 
+### 2026-12-02 (Assessment editor file attachments)
+- Added one optional supported file attachment to each assessment revision. Upload/remove commands are faculty-only, compare-and-swap against the draft counter, and audited; attachment changes invalidate AI review.
+- Attachments persist through published history and are copied into a new revision, but not a duplicate assessment. Student downloads require a published, unarchived assessment assigned to the student's enrolled section and past its opening time.
+- Added focused coverage for upload, stale-counter conflict, publication, section-scoped download authorization, draft carry-forward, removal, and preserving the old published attachment until an updated revision is published.
+- `pytest tests/test_assessments.py tests/test_activities.py -q`: 45 passed. Backend Ruff, frontend build/type-check, frontend ESLint, `alembic show a4b8c2d913e7`, and `git diff --check` passed. The build retains the existing large-chunk warning.
+- Full offline migration SQL generation is blocked by pre-existing migration `a62b1d7f90ce`, which calls `.first()` on the offline connection result; `alembic show` confirms the new revision is the active head.
+- Browser smoke could not reach the local API (the page showed the server-unavailable state); no authenticated UI interaction was possible.
+
+### 2026-12-02 (FL ENT 213 recoverable setup reset)
+- Verified the local offering had no published syllabus, no published learning items or assessments, and no assessment attempts. Its saved syllabus draft contained metadata for a different subject.
+- Archived all 19 learning items and 36 assessments through the authenticated local API; no records or uploaded files were hard-deleted. Reset the syllabus draft to a blank outline with the correct FL ENT 213 course metadata, leaving it unpublished.
+- Preserved the previous syllabus draft in the browser's recovery storage. Verified the new draft, zero active items/assessments, and that all archived records remain available.
+- The VPS was not accessed or changed; a guarded SQL script is to be provided for the user to run after a verified backup and stopping the production API.
+
+### 2026-12-02 (Subject setup-only copying)
+- Copying a previous subject now copies only the syllabus outline and grading policy as a draft, plus class meeting days. Lessons, files, links, and assessments (including quiz questions) are not copied.
+- Clarified the setup-copy description and the syllabus publish warning for learning materials still linked to removed topics.
+- `backend/tests/test_planning.py`: 6 passed. Backend Ruff, frontend ESLint, frontend build/type-check, and `git diff --check` passed. The production build retains the existing large-chunk warning.
+- Browser E2E was not run.
+
+### 2026-12-02 (Student import scoping and semester controls)
+- Student import dialogs no longer show manual-invitation helper copy. The primary preview table shows new rows only, existing rows are collapsed, error rows have a separate table, and the commit action counts new students only.
+- Section-launched imports send the opened section ID; the server filters out rows for other sections and assigns rows without a section to the opened section before staging/commit.
+- Removed manual semester activation and reopening. Scheduling at the current date activates through the system reconciler; scheduled terms activate at their start date and ended terms close before a following scheduled semester activates. Manual deactivation is limited to the active Settings card action and requires the signed-in administrator's password; the server verifies and audits it.
+- Focused backend import/calendar/workflow tests: 182 passed; 3 previously documented unrelated import-test failures deselected. The targeted closed-term study regression passed (1 passed).
+- Frontend production build/type-check, ESLint, backend Ruff, and `git diff --check` passed. The build retains the existing large-chunk warning.
+- Browser smoke and browser E2E were not run: the local page opened at `/login`, and no development admin session/credentials were available.
+
 ### 2026-12-02 (Student dashboard heading)
 - Removed the student dashboard `<h1>` while preserving the student dashboard eyebrow, helper text, date chip and dashboard content.
 - Frontend production build/type-check passed.

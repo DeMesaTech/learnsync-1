@@ -4,7 +4,7 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, date, datetime, timedelta
 
 from fastapi.testclient import TestClient
-from helpers import POLICY, Api, publish_syllabus, uid
+from helpers import PDF, POLICY, Api, publish_syllabus, uid
 from sqlalchemy import func, select
 
 from app.features.academics import calendar
@@ -168,6 +168,62 @@ def test_new_assessment_can_be_attached_to_a_syllabus_chapter(course):
         "kind": "manual", "title": "Invalid attachment", "anchor_node_id": uid()})
     assert invalid.status_code == 422
     assert invalid.json()["error"]["code"] == "anchor_invalid"
+
+
+def test_assessment_attachments_follow_published_revision_and_section_access(db, graded):
+    aid = create(graded, "activity", "Section activity",
+                 section_ids=[graded["sec_a"]["id"]])["id"]
+    path = a(graded, f"/{aid}/draft/attachment")
+    counter = graded["fac"].get(a(graded, f"/{aid}")).json()["draft"]["counter"]
+    attached = graded["fac"].upload(path, "instructions.pdf", PDF, {"expected_counter": counter})
+    assert attached.status_code == 200, attached.text
+    file_id = attached.json()["attachment"]["id"]
+    assert attached.json()["attachment"]["name"] == "instructions.pdf"
+    assert graded["fac"].get(f"/api/files/{file_id}/download").status_code == 200
+    assert graded["st1"].get(f"/api/files/{file_id}/download").status_code == 404
+
+    stale = graded["fac"].upload(path, "stale.pdf", PDF, {"expected_counter": counter})
+    assert stale.status_code == 409
+
+    published = publish(graded, aid, title="Section activity", max_points="10",
+                        available_from=iso(1),
+                        include_in_grade=False, category_key=None, period=None)
+    assert published.status_code == 200, published.text
+    assert published.json()["published"]["attachment"]["id"] == file_id
+    student_item = next(item for item in
+                        graded["st1"].get(la(graded, "/assessments")).json()
+                        if item["id"] == aid)
+    assert student_item["attachment"] is None and student_item["state"] == "not_open"
+    assert graded["st1"].get(f"/api/files/{file_id}/download").status_code == 404
+    published_revision = db.scalar(select(AssessmentRevision).where(
+        AssessmentRevision.assessment_id == uuid.UUID(aid),
+        AssessmentRevision.state == "published"))
+    published_revision.available_from = datetime.now(UTC) - timedelta(minutes=1)
+    db.commit()
+    student_item = next(item for item in
+                        graded["st1"].get(la(graded, "/assessments")).json()
+                        if item["id"] == aid)
+    assert student_item["attachment"]["id"] == file_id
+    assert graded["st1"].get(f"/api/files/{file_id}/download").status_code == 200
+    assert graded["st2"].get(f"/api/files/{file_id}/download").status_code == 404
+    assert graded["admin"].get(f"/api/files/{file_id}/download").status_code == 404
+    from helpers import make_account
+    stranger = Api(make_account(db, "other-faculty@example.com", "faculty").email)
+    assert stranger.get(f"/api/files/{file_id}/download").status_code == 404
+
+    started = graded["fac"].post(a(graded, f"/{aid}/draft"), {})
+    assert started.status_code == 200
+    assert started.json()["draft"]["attachment"]["id"] == file_id
+    removed = graded["fac"].delete(
+        a(graded, f"/{aid}/draft/attachment?expected_counter=1"))
+    assert removed.status_code == 200 and removed.json()["attachment"] is None
+    assert graded["st1"].get(f"/api/files/{file_id}/download").status_code == 200
+
+    updated = publish(graded, aid, title="Section activity", max_points="10",
+                      include_in_grade=False, category_key=None, period=None)
+    assert updated.status_code == 200, updated.text
+    assert updated.json()["published"]["attachment"] is None
+    assert graded["st1"].get(f"/api/files/{file_id}/download").status_code == 404
 
 
 def test_quiz_publish_needs_a_policy_and_a_complete_quiz(course):
@@ -578,7 +634,7 @@ def test_inactive_term_blocks_assessment_work_but_not_own_results(graded, monkey
     reopened = graded["admin"].post(
         f"/api/terms/{graded['term']['id']}/reopen", {"reason": "Correction"})
     assert reopened.status_code == 409
-    assert reopened.json()["error"]["code"] == "term_outside_schedule"
+    assert reopened.json()["error"]["code"] == "term_auto_managed"
     assert start(st1, graded, second["aid"]).status_code == 409
 
 

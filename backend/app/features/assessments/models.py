@@ -80,6 +80,7 @@ class AssessmentRevision(Base):
     ai_language: Mapped[str | None] = mapped_column(String(10))   # which language faculty asked the AI to write in
     reviewed_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("account.id"))
     created_by: Mapped[uuid.UUID] = mapped_column(ForeignKey("account.id"))
+    attachment_file_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("stored_file.id"))
     published_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("account.id"))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now,

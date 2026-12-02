@@ -1,20 +1,34 @@
 # LearnSync v2 — complete rewrite and implementation handoff
 
+### Current amendment (2026-12-02; subject setup copy)
+
+Copying a previous subject copies only setup data: its syllabus outline, grading policy, and class days. Never copy lessons, files, links, announcements, assessments, or assessment questions.
+
+### Current amendment (2026-12-02; assessment attachments)
+
+Faculty may attach one optional supported file to an assessment draft in its editor. The file is versioned with the assessment revision, remains available through the existing private file-download route, and is visible to an enrolled student only when that revision is published, applies to the student's section, and has opened. Replacing or removing a draft attachment does not delete files or alter published history.
+
+### Current amendment (2026-12-02; student imports and semester controls)
+
+For student imports started from an open section, scope the preview and commit to that section only. Rows naming another section in the same file are excluded; rows with no section are assigned to the open section. Show new rows in the primary preview table, keep existing rows in a collapsible table, and show errors in a separate table. Existing rows are not importable, and do not describe importing them as valid rows. Import dialogs do not display manual-invitation helper text.
+
+Administrators schedule semesters but cannot activate or reopen them manually. The system activates scheduled semesters on their opening date and closes them after their closing date; when the second semester opens, a previous active semester is closed first. An administrator may deactivate an active semester only from its Settings action after confirming their password. Deactivation is enforced by the API and audited; published academic history remains intact.
+
 ## Answer
 
 The user has accepted the requirements baseline and authorized you to implement all phases autonomously, with runnable acceptance checks between phases.
 
 **Status:** This is a specification, not an implementation report. I have not created or edited files. Save this reply as `docs/IMPLEMENTATION_PLAN.md` in the new project and create the supporting documentation described below.
 
-### Current amendment (2026-11-15)
+### Superseded amendment (2026-11-15)
 
-An inactive semester may be reopened only while the school's current date is within that semester's scheduled start and end dates (inclusive), and only when no other semester is active. Reopening requires an administrator-provided reason, restores the semester to `active`, and records an audit event. The Settings page offers reopening only when those conditions hold; the server enforces them independently. Archived semesters cannot be reopened.
+The prior rule allowing administrators to reopen an inactive semester was superseded by the 2026-12-02 amendment above.
 
-### Current amendment (2026-11-25)
+### Amendment (2026-11-25; semester controls superseded 2026-12-02)
 
-The latest admin workflow decision supersedes the earlier manual activation/closure and prospectus-review steps:
+The semester-control workflow in this amendment is superseded by the 2026-12-02 amendment above. Its prospectus decisions remain current.
 
-- Scheduling a semester remains an administrator action, and an administrator may also immediately activate a scheduled semester by selecting its card in Settings. Both transitions are audited and server-validated; only one semester can be active, and required previous-term closure checks still apply. The server automatically activates an unselected scheduled semester on its scheduled start date and closes it after its end date. The API runs a periodic, timezone-aware reconciliation and records system-attributed audit events. Draft, scheduled, and active semester details can be edited; active-term date changes must still contain today's school-local date. Closed and historical semester details remain read-only. Reopening a closed semester remains the audited exception described above.
+- Scheduling a semester remains an administrator action. Activation and closure are automatic and date-based; manual deactivation requires password confirmation. Draft, scheduled, and active semester details can be edited; active-term date changes must still contain today's school-local date. Closed and historical semester details remain read-only.
 - Prospectus upload starts by choosing either an existing college or adding a new college with the file. A successful upload extracts and imports all valid subject rows in one atomic operation; there is no user-facing review page. A file with unreadable/invalid subject rows is rejected without partial creation. Existing subject codes in the selected college are left unchanged. Subjects that lack clear placement are imported as unplaced and can be edited in the catalog.
 - Manual subject creation is available from each catalog semester section rather than the page heading.
 - In the existing-subject Edit dialog, year level, semester, and college are editable and saved with the subject. New subject creation remains locked to the selected college filter and clicked year/semester section.
@@ -1642,7 +1656,7 @@ Acceptance:
 - Student import.
 - Teacher-owned offerings.
 - Regular and irregular enrollment.
-- Close/reopen/new-year workflows.
+- Date-based semester transitions, password-confirmed deactivation, and new-year setup.
 
 Acceptance:
 
@@ -1650,7 +1664,7 @@ Acceptance:
 - Assigned faculty sees it.
 - Correct students see it.
 - Other users do not.
-- Import errors are previewed; the admin may explicitly import valid student rows while skipping error rows, with both counts reported. No rows are silently omitted.
+- A section-scoped student import includes only rows for the opened section, assigning rows with no section to it. Preview shows new rows, collapses already-existing rows, and separates error rows; only new rows count as importable.
 - Historical context survives new-year setup.
 
 Prospectus extraction must import valid rows atomically, reject unreadable/invalid rows without partial creation, and retain unclear placements under Unplaced without allowing catalog edits to change placement. Manual subject creation remains available in each semester catalog section; the selected active college and clicked year/semester determine its placement, which is locked in the editor. After upload, return to the catalog and show the import result in a dialog rather than a separate success page.

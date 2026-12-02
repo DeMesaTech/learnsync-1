@@ -10,7 +10,13 @@ from sqlalchemy.orm import Session
 from app.db import get_db
 from app.errors import fail
 from app.features.academics.models import Enrollment, Offering
-from app.features.assessments.models import ActivitySubmission, Assessment
+from app.features.accounts.models import now
+from app.features.assessments.models import (
+    ActivitySubmission,
+    Assessment,
+    AssessmentRevision,
+    AssessmentSection,
+)
 from app.features.teaching.access import targeted
 from app.features.teaching.items import section_ids_of
 from app.features.teaching.models import (
@@ -44,6 +50,30 @@ def may_download(db, file, actor):
             return row.student_id == actor.id          # their own work, even after withdrawal
         offering = db.get(Offering, db.get(Assessment, row.assessment_id).offering_id)
         return actor.role == "faculty" and offering.faculty_id == actor.id
+    if file.purpose == "assessment_attachment":
+        rows = db.execute(select(AssessmentRevision, Assessment)
+                          .join(Assessment, Assessment.id == AssessmentRevision.assessment_id)
+                          .where(AssessmentRevision.attachment_file_id == file.id)).all()
+        for revision, assessment in rows:
+            offering = db.get(Offering, assessment.offering_id)
+            if not offering:
+                continue
+            if actor.role == "faculty" and offering.faculty_id == actor.id:
+                return True
+            if actor.role != "student" or revision.state != "published" or assessment.archived:
+                continue
+            if revision.available_from and now() < revision.available_from:
+                continue
+            enrollment = db.scalar(select(Enrollment).where(
+                Enrollment.offering_id == offering.id, Enrollment.student_id == actor.id,
+                Enrollment.status == "enrolled"))
+            if not enrollment:
+                continue
+            section_ids = set(db.scalars(select(AssessmentSection.section_id).where(
+                AssessmentSection.assessment_id == assessment.id)))
+            if targeted(section_ids, enrollment):
+                return True
+        return False
     if file.purpose == "material":
         # A file can be referenced by several revisions of an item (drafts and superseded
         # versions share it), so judge the item by what students could actually see.

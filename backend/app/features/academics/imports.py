@@ -126,9 +126,16 @@ def student_preview(db, imp):
             "summary": summarize(results), "rows": results}
 
 
-def create_student_import(db, actor, upload, term_id):
+def create_student_import(db, actor, upload, term_id, section_id=None):
     if term_id:
         commands.open_term(db, term_id)
+    scoped_section = None
+    if section_id is not None:
+        if term_id is None:
+            fail(422, "section_requires_term", "Choose a term when importing into a section.")
+        scoped_section = commands.get_or_404(db, Section, section_id, "Section")
+        if scoped_section.term_id != term_id:
+            fail(422, "section_wrong_term", "The selected section does not belong to this term.")
     file = save_upload(db, upload, "student_import", actor, STUDENT_TYPES)
     try:
         rows = documents.read_student_rows(path_of(file), Path(file.original_name).suffix.lower())
@@ -136,6 +143,12 @@ def create_student_import(db, actor, upload, term_id):
         raise
     except Exception:   # noqa: BLE001 - corrupt spreadsheets must not become a 500
         fail(422, "file_unreadable", "This file could not be read. Check that it opens in Excel.")
+    if scoped_section is not None:
+        rows = [row for row in rows
+                if not str(row.get("section", "")).strip()
+                or str(row.get("section", "")).strip().casefold() == scoped_section.name.casefold()]
+        for row in rows:
+            row["section"] = scoped_section.name
     imp = StudentImport(file_id=file.id, term_id=term_id, rows=rows, created_by=actor.id)
     db.add(imp)
     audit(db, actor, "student_import.previewed", "student_import", file.id,

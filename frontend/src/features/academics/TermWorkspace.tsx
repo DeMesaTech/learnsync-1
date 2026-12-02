@@ -666,7 +666,8 @@ export function TermWorkspace({initialTab='sections',standalone=false}:{initialT
         setAddStudentOpen(false);refresh();
         toast(`${displayName} added to ${selectedSection.name}. Invitation email is queued.`);
       }}/>}
-    {studentImportOpen&&<StudentImport termId={term.id} onClose={()=>setStudentImportOpen(false)} onDone={refresh}/>}
+    {studentImportOpen&&<StudentImport termId={term.id} sectionId={selectedSection?.id} sectionName={selectedSection?.name}
+      onClose={()=>setStudentImportOpen(false)} onDone={refresh}/>}
     {teacherImportOpen&&<TeacherImport colleges={colleges.data?.filter(college=>college.status==='active')??[]} onClose={()=>setTeacherImportOpen(false)} onDone={()=>{
       queryClient.invalidateQueries({queryKey:['faculty-management-accounts']});
       queryClient.invalidateQueries({queryKey:['faculty-list']});

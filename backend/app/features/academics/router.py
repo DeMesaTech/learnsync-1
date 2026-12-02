@@ -7,9 +7,10 @@ from sqlalchemy.orm import Session
 from app.db import get_db
 from app.errors import fail
 from app.features.accounts.commands import send_import_invitation_batch
-from app.security import current_account, require_role
+from app.security import current_account, require_role, verify_password
 
 from . import commands, imports, queries
+from .models import AcademicTerm
 from .schemas import (
     BulkOfferingInput,
     CollegeInput,
@@ -19,7 +20,6 @@ from .schemas import (
     MemberInput,
     OfferingInput,
     OfferingUpdate,
-    Reason,
     Revision,
     SchoolYearInput,
     SectionBatchInput,
@@ -28,6 +28,7 @@ from .schemas import (
     StudentProfileUpdate,
     SubjectInput,
     SubjectUpdate,
+    TermDeactivation,
     TermUpdate,
 )
 
@@ -69,18 +70,23 @@ def schedule_term(term_id: UUID, actor=Depends(admin), db: Session = Depends(get
 
 @router.post("/terms/{term_id}/activate")
 def activate_term(term_id: UUID, actor=Depends(admin), db: Session = Depends(get_db)):
-    return queries.term_view(commands.activate_term(db, actor, term_id))
+    term = commands.get_or_404(db, AcademicTerm, term_id, "Term")
+    if term.status == "active":
+        return queries.term_view(term)
+    fail(409, "term_auto_managed", "Semesters activate automatically on their scheduled start date.")
 
 
 @router.post("/terms/{term_id}/close")
-def close_term(term_id: UUID, actor=Depends(admin), db: Session = Depends(get_db)):
+def close_term(term_id: UUID, data: TermDeactivation, actor=Depends(admin),
+               db: Session = Depends(get_db)):
+    if not verify_password(data.password, actor.password_hash):
+        fail(401, "password_invalid", "Administrator password is incorrect.")
     return queries.term_view(commands.close_term(db, actor, term_id))
 
 
 @router.post("/terms/{term_id}/reopen")
-def reopen_term(term_id: UUID, data: Reason, actor=Depends(admin),
-                db: Session = Depends(get_db)):
-    return queries.term_view(commands.reopen_term(db, actor, term_id, data.reason))
+def reopen_term(term_id: UUID, actor=Depends(admin)):
+    fail(409, "term_auto_managed", "Semesters cannot be activated manually.")
 
 
 @router.post("/terms/{term_id}/copy-structure", status_code=204)
@@ -311,8 +317,9 @@ def my_subjects(actor=Depends(student), db: Session = Depends(get_db)):
 
 @router.post("/student-imports", status_code=201)
 def create_student_import(file: UploadFile = File(...), term_id: UUID | None = Form(None),
+                          section_id: UUID | None = Form(None),
                           actor=Depends(admin), db: Session = Depends(get_db)):
-    imp = imports.create_student_import(db, actor, file, term_id)
+    imp = imports.create_student_import(db, actor, file, term_id, section_id)
     return imports.student_preview(db, imp)
 
 

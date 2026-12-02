@@ -8,7 +8,7 @@ from app.features.teaching.access import targeted
 
 from . import submissions
 from .attempts import used_attempts
-from .definitions import revision, section_ids_of
+from .definitions import attachment_view, revision, section_ids_of
 from .grading import own_published_grades
 from .models import Assessment, AssessmentRevision, QuizAttempt
 from .results import latest_release, student_results
@@ -35,6 +35,8 @@ def result_view(db, assessment_id, student_id):
 def item_view(db, student, enrollment, a, rev):
     at = now()
     out = {"id": a.id, "kind": a.kind, "title": rev.title, "instructions": rev.instructions,
+           "attachment": attachment_view(db, rev.attachment_file_id)
+           if not rev.available_from or at >= rev.available_from else None,
            "available_from": rev.available_from, "deadline": rev.deadline,
            "allow_late": rev.allow_late, "max_points": rev.max_points,
            "anchor_node_id": rev.anchor_node_id, "result": result_view(db, a.id, student.id)}

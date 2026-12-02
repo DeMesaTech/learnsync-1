@@ -219,80 +219,20 @@ def schedule_term(db, actor, term_id):
     term.status = "scheduled"
     audit(db, actor, "term.scheduled", "term", term.id)
     db.commit()
-    return term
-
-
-def activate_term(db, actor, term_id):
-    term = db.scalar(select(AcademicTerm).where(AcademicTerm.id == term_id).with_for_update())
-    if not term:
-        fail(404, "not_found", "Term not found.")
-    if term.status != "scheduled":
-        fail(409, "term_not_scheduled", "Only a scheduled semester can be activated.")
-    year = get_or_404(db, SchoolYear, term.school_year_id, "School year")
-    if term.start_date < year.start_date or term.end_date > year.end_date \
-            or term.end_date < term.start_date:
-        fail(409, "term_not_ready", "Semester dates must be valid and inside the school year.")
-    active_id = db.scalar(select(AcademicTerm.id).where(
-        AcademicTerm.status == "active").with_for_update())
-    if active_id:
-        fail(409, "active_term_exists", "Close the current active semester before activating another.")
-    previous = db.scalar(select(AcademicTerm).where(
-        AcademicTerm.end_date < term.start_date,
-        AcademicTerm.id != term.id).order_by(AcademicTerm.end_date.desc()).limit(1))
-    if previous and previous.status not in {"inactive", "archived"}:
-        fail(409, "previous_term_not_closed",
-             "The previous semester must be closed before this semester can be activated.")
-    term.status = "active"
-    try:
-        audit(db, actor, "term.activated", "term", term.id)
-        db.commit()
-    except IntegrityError as error:
-        db.rollback()
-        constraint = getattr(getattr(error.orig, "diag", None), "constraint_name", None)
-        if constraint == "one_active_academic_term":
-            fail(409, "active_term_exists", "Another semester became active. Close it before switching.")
-        raise
+    reconcile_term_statuses(db)
     return term
 
 
 def close_term(db, actor, term_id):
-    term = open_term(db, term_id)
-    term.status, term.closed_at, term.closed_by = "inactive", now(), actor.id
-    audit(db, actor, "term.closed", "term", term.id)
-    db.commit()
-    return term
-
-
-def reopen_term(db, actor, term_id, reason):
     term = db.scalar(select(AcademicTerm).where(
         AcademicTerm.id == term_id).with_for_update())
     if not term:
         fail(404, "not_found", "Term not found.")
-    if term.status != "inactive":
-        fail(409, "term_not_inactive", "Only an inactive semester can be reopened.")
-    if not calendar.is_within_schedule(term, calendar.school_today()):
-        fail(409, "term_outside_schedule",
-             "A semester can be reopened only during its scheduled dates.")
-    active_id = db.scalar(select(AcademicTerm.id).where(
-        AcademicTerm.status == "active").with_for_update())
-    if active_id:
-        fail(409, "active_term_exists",
-             "Close the active semester before reopening another semester.")
-    clean_reason = reason.strip()
-    if len(clean_reason) < 3:
-        fail(422, "reason_required", "Give a reason for reopening the semester (at least 3 characters).")
-    term.status = "active"
-    term.reopened_reason = clean_reason
-    try:
-        audit(db, actor, "term.reopened", "term", term.id, {"reason": clean_reason})
-        db.commit()
-    except IntegrityError as error:
-        db.rollback()
-        constraint = getattr(getattr(error.orig, "diag", None), "constraint_name", None)
-        if constraint == "one_active_academic_term":
-            fail(409, "active_term_exists",
-                 "Another semester became active. Close it before reopening this semester.")
-        raise
+    if term.status != "active":
+        fail(409, "term_closed", "Only an active semester can be deactivated.")
+    term.status, term.closed_at, term.closed_by = "inactive", now(), actor.id
+    audit(db, actor, "term.closed", "term", term.id)
+    db.commit()
     return term
 
 

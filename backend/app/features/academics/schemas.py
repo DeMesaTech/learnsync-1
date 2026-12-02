@@ -61,6 +61,10 @@ class Reason(BaseModel):
     reason: str = Field(min_length=3, max_length=1000)
 
 
+class TermDeactivation(BaseModel):
+    password: str = Field(min_length=1, max_length=1024)
+
+
 class CollegeInput(BaseModel):
     code: str = Field(min_length=1, max_length=30)
     name: str = Field(min_length=1, max_length=150)

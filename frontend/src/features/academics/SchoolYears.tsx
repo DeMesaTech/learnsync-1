@@ -9,8 +9,8 @@ import type {SchoolYear,Term} from './types';
 export function SchoolYears(){
   const years=useQuery({queryKey:['school-years'],queryFn:()=>api<SchoolYear[]>('/school-years')});
   const [creating,setCreating]=useState(false);
-  const [reopening,setReopening]=useState<Term|null>(null);
   const [editingTerm,setEditingTerm]=useState<Term|null>(null);
+  const [deactivating,setDeactivating]=useState<Term|null>(null);
   const [message,setMessage]=useState('');
   const termCount=years.data?.reduce((count,year)=>count+year.terms.length,0)??0;
   const activeTermCount=years.data?.reduce((count,year)=>
@@ -21,18 +21,10 @@ export function SchoolYears(){
     catch(e){setMessage(errorText(e))}
   }
 
-  async function activate(term:Term){
+  async function deactivate(term:Term,password:string){
     try{
-      await post(`/terms/${term.id}/activate`,{});
-      setMessage(`${term.name} activated.`);
-      queryClient.invalidateQueries({queryKey:['school-years']});
-    }catch(e){setMessage(errorText(e))}
-  }
-
-  async function reopen(term:Term,reason:string){
-    try{
-      await post(`/terms/${term.id}/reopen`,{reason});
-      setMessage('Semester reopened.');
+      await post(`/terms/${term.id}/close`,{password});
+      setMessage(`${term.name} deactivated.`);
       queryClient.invalidateQueries({queryKey:['school-years']});
       return null;
     }catch(e){return errorText(e)}
@@ -76,11 +68,10 @@ export function SchoolYears(){
                   </header>
                   <div className="settings-terms">{year.terms.map(term=>{
                     const editable=term.status==='draft'||term.status==='scheduled'||term.status==='active';
-                    const canActivate=term.status==='scheduled';
                     return <article className={`settings-term-card${editable?' editable':''}`} key={term.id}>
                     {editable&&<button type="button" className="settings-term-card-trigger"
-                      aria-label={canActivate?`Activate ${term.name} now`:`Edit ${term.name} information`}
-                      onClick={()=>canActivate?void activate(term):setEditingTerm(term)}/>}
+                      aria-label={`Edit ${term.name} information`}
+                      onClick={()=>setEditingTerm(term)}/>}
                     <div className="settings-term-top">
                       <div><p className="eyebrow">SEMESTER {term.sequence}</p><h4>{term.name}</h4>
                         <p className="settings-term-dates">{term.start_date}<span aria-hidden="true">→</span>{term.end_date}</p></div>
@@ -90,16 +81,14 @@ export function SchoolYears(){
                       <Link to="/admin/students">Student management</Link>
                       <Link to="/admin/offerings">Faculty Management</Link>
                     </div>
-                    {(term.status==='draft'||term.status==='scheduled'||(term.status==='inactive'&&term.reopen_available))&&
+                    {(term.status==='draft'||term.status==='scheduled'||term.status==='active')&&
                       <div className="settings-term-actions">
                         {term.status==='draft'&&<button type="button" onClick={()=>transition(term)}>Schedule semester</button>}
                         {term.status==='scheduled'&&<>
-                          <button type="button" className="primary" onClick={()=>void activate(term)}>Activate semester</button>
                           <button type="button" onClick={()=>setEditingTerm(term)}>Edit semester details</button>
                         </>}
-                        {term.status==='inactive'&&term.reopen_available&&<button type="button" onClick={()=>setReopening(term)}>Reopen semester</button>}
+                        {term.status==='active'&&<button type="button" className="danger" onClick={()=>setDeactivating(term)}>Deactivate semester</button>}
                       </div>}
-                    {term.status==='inactive'&&!term.reopen_available&&<p className="muted">Reopening is available only during the scheduled dates and when no other semester is active.</p>}
                   </article>;
                   })}</div>
                 </section>;
@@ -112,12 +101,13 @@ export function SchoolYears(){
     </div>
     {creating&&<NewYear onClose={()=>setCreating(false)} onDone={()=>{setCreating(false);setMessage('School year created.');queryClient.invalidateQueries({queryKey:['school-years']})}}/>}
     {editingTerm&&<EditTerm term={editingTerm} onClose={()=>setEditingTerm(null)} onDone={()=>{setEditingTerm(null);setMessage('Semester information updated.');queryClient.invalidateQueries({queryKey:['school-years']})}}/>}
-    {reopening&&<ReopenTerm term={reopening} onClose={()=>setReopening(null)} onSubmit={reason=>reopen(reopening,reason)}/>}
+    {deactivating&&<DeactivateTerm term={deactivating} onClose={()=>setDeactivating(null)}
+      onSubmit={password=>deactivate(deactivating,password)}/>}
   </>;
 }
 
-function ReopenTerm({term,onClose,onSubmit}:{term:Term;onClose:()=>void;onSubmit:(reason:string)=>Promise<string|null>}){
-  const [reason,setReason]=useState('');
+function DeactivateTerm({term,onClose,onSubmit}:{term:Term;onClose:()=>void;onSubmit:(password:string)=>Promise<string|null>}){
+  const [password,setPassword]=useState('');
   const [error,setError]=useState('');
   const [saving,setSaving]=useState(false);
 
@@ -126,18 +116,19 @@ function ReopenTerm({term,onClose,onSubmit}:{term:Term;onClose:()=>void;onSubmit
     setSaving(true);
     setError('');
     try{
-      const result=await onSubmit(reason);
+      const result=await onSubmit(password);
       if(result)setError(result);
       else onClose();
     }finally{setSaving(false)}
   }
 
-  return <Dialog title={`Reopen ${term.name}`} onClose={()=>saving?false:onClose()}>
+  return <Dialog title={`Deactivate ${term.name}`} onClose={()=>saving?false:onClose()}>
     <form onSubmit={submit}>
-      <p className="muted">Reopening is allowed only from {term.start_date} through {term.end_date} (inclusive), and only when no other semester is active.</p>
-      <label>Reason (kept in the audit history)<textarea value={reason} onChange={event=>setReason(event.target.value)} minLength={3} maxLength={1000} required autoFocus/></label>
+      <p>This immediately prevents academic changes in the semester. Automatic date-based semester transitions will continue to run.</p>
+      <label>Administrator password<input type="password" autoComplete="current-password" value={password}
+        onChange={event=>setPassword(event.target.value)} required autoFocus/></label>
       {error&&<p role="alert">{error}</p>}
-      <div className="actions"><button type="button" onClick={onClose} disabled={saving}>Cancel</button><button className="primary" type="submit" disabled={saving}>{saving?'Reopening…':'Reopen semester'}</button></div>
+      <div className="actions"><button type="button" onClick={onClose} disabled={saving}>Cancel</button><button className="danger" type="submit" disabled={saving}>{saving?'Deactivating…':'Deactivate semester'}</button></div>
     </form>
   </Dialog>;
 }

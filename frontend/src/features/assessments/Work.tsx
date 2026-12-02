@@ -78,6 +78,7 @@ export function WorkDetail(){
     <p className="back"><Link to={origin.to}>← Back to {origin.label}</Link></p>
     <section className="panel"><p className="eyebrow">{item.kind==='online_quiz'?'Quiz':'Activity'} · {STATE_LABEL[item.state]??item.state}</p><h2>{item.title}</h2>
       {item.instructions&&<p className="pre">{item.instructions}</p>}
+      {item.attachment&&item.state!=='not_open'&&<p><a className="touch" href={`/api/files/${item.attachment.id}/download`}>Download attachment: {item.attachment.name}</a></p>}
       <p className="muted">{item.available_from?`Opens ${when(item.available_from)}. `:''}{item.deadline?<><time className="due-date" dateTime={item.deadline}>Due {when(item.deadline)}</time>.{item.allow_late?' Late work is accepted.':''}</>:'No deadline.'} Worth {fmt(item.max_points)} points.</p>
       {item.result&&<p role="status"><strong>Released result: {fmt(item.result.score)} / {fmt(item.result.max_points)}</strong>{item.result.feedback&&<><br/>{item.result.feedback}</>}</p>}
       {message&&<p role="status">{message}</p>}
