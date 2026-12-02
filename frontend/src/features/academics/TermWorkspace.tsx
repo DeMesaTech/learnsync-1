@@ -849,7 +849,7 @@ function SectionDialog({termId,yearLevels,initialYear,initialCollegeId,sections,
   onDone:(yearLevel:number,collegeId:string)=>void
 }){
   const [error,setError]=useState('');
-  const [yearLevel,setYearLevel]=useState(initialYear);
+  const yearLevel=initialYear;
   const [collegeId,setCollegeId]=useState(initialCollegeId);
   const [names,setNames]=useState<string[]>([]);
   const selectedCollege=colleges.find(college=>college.id===collegeId);
@@ -902,7 +902,7 @@ function SectionDialog({termId,yearLevels,initialYear,initialCollegeId,sections,
       <option value="" disabled>Choose a college/program</option>
       {colleges.filter(college=>college.status==='active').map(college=><option key={college.id} value={college.id}>{college.code} · {college.name}</option>)}
     </select></label>
-    <label>Year Level<select value={yearLevel} disabled={busy} onChange={e=>{const value=Number(e.target.value);setYearLevel(value);setNames([]);setDraftName(selectedCollege?nextSectionName(selectedCollege.code,value,sections,[]):'');setError('')}}>
+    <label>Year Level<select value={yearLevel} disabled>
       {yearLevels.map(n=><option key={n} value={n}>{yearLabel(n)}</option>)}</select></label>
     <section className="section-dialog-group">
       <header className="section-dialog-group-heading">

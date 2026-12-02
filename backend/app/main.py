@@ -40,7 +40,8 @@ async def calendar_automation():
 @asynccontextmanager
 async def lifespan(_app):
     task = None
-    if not settings().test_database_url:
+    config = settings()
+    if config.database_url != config.test_database_url:
         task = asyncio.create_task(calendar_automation())
     try:
         yield

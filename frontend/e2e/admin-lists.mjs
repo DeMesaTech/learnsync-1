@@ -122,7 +122,9 @@ try{
   await p.getByRole('button',{name:'Add section',exact:true}).click();
   const addSection=p.locator('dialog');
   await addSection.getByLabel('Course').selectOption(college.id);
-  await addSection.getByLabel('Year Level').selectOption('1');
+  check('Manage Sections locks year level to the selected year',
+    await addSection.getByLabel('Year Level').isDisabled()&&
+    await addSection.getByLabel('Year Level').inputValue()==='1');
   check('Manage Sections starts with an empty list for sections added in this dialog',
     await addSection.getByRole('heading',{name:'Manage Sections'}).count()===1&&
     await addSection.getByRole('heading',{name:'Existing Sections'}).count()===0&&

@@ -1,5 +1,23 @@
 # Acceptance status
 
+### 2026-12-02 (Local assessment attachment migration recovery)
+- Playwright and backend logs showed faculty dashboard, gradebook, and assessment requests failing because `assessment_revision.attachment_file_id` was missing. The local `learnsync_v2` database was at `f33d4a1c8b92`; `a4b8c2d913e7` was the pending head.
+- Backup preflight found one missing referenced upload. Restored it from an existing backup only after its size and SHA-256 matched the database record, then created and verified a database/uploads backup (7,003 rows, 54 referenced files; native `pg_dump` was used because Docker CLI was unavailable).
+- Applied the pending migration and verified `a4b8c2d913e7` is current and the column exists. Restarted the local API; health returned 200. Playwright confirmed faculty dashboard, gradebook, and assessment API requests return 200 and the gradebook page loads.
+
+### 2026-12-02 (Locked section year level)
+- The Manage Sections dialog now disables the Year Level selector and keeps it bound to the currently selected year-level tab.
+- Added an E2E assertion for the disabled selector and its selected value. Frontend build/type-check, ESLint, `node --check frontend/e2e/admin-lists.mjs`, and `git diff --check` passed.
+- The full admin-lists E2E was not run because it creates records and is restricted to a confirmed disposable database.
+
+### 2026-12-02 (Date-only semester activation)
+- Draft semesters now activate automatically when today's school-local date enters their configured date range; no “Schedule semester” click is required. Drafts that have already passed their end date close without late activation.
+- Removed the Settings page's manual scheduling action and updated the calendar lifecycle documentation.
+- `backend/tests/test_main.py backend/tests/test_academics.py`: 53 passed, including draft activation on the opening date, future-date boundary, expired draft closure, and starting the calendar worker when the API uses a non-test database. Backend Ruff passed.
+- Frontend production build/type-check and ESLint passed. `git diff --check` passed. The build retains the existing large-chunk warning.
+- Browser smoke confirmed the scheduling button is absent and the new date-based guidance is visible. The already-running API on port 8001 was started without auto-reload and still returned an in-range draft; it must be restarted to load the updated calendar worker. The shared process was not restarted.
+- Browser E2E was not run.
+
 ### 2026-12-02 (Assessment editor file attachments)
 - Added one optional supported file attachment to each assessment revision. Upload/remove commands are faculty-only, compare-and-swap against the draft counter, and audited; attachment changes invalidate AI review.
 - Attachments persist through published history and are copied into a new revision, but not a duplicate assessment. Student downloads require a published, unarchived assessment assigned to the student's enrolled section and past its opening time.

@@ -16,11 +16,6 @@ export function SchoolYears(){
   const activeTermCount=years.data?.reduce((count,year)=>
     count+year.terms.filter(term=>term.status==='active').length,0)??0;
 
-  async function transition(term:Term){
-    try{await post(`/terms/${term.id}/schedule`,{});setMessage('Semester scheduled; it will activate on its start date.');queryClient.invalidateQueries({queryKey:['school-years']})}
-    catch(e){setMessage(errorText(e))}
-  }
-
   async function deactivate(term:Term,password:string){
     try{
       await post(`/terms/${term.id}/close`,{password});
@@ -81,13 +76,9 @@ export function SchoolYears(){
                       <Link to="/admin/students">Student management</Link>
                       <Link to="/admin/offerings">Faculty Management</Link>
                     </div>
-                    {(term.status==='draft'||term.status==='scheduled'||term.status==='active')&&
+                    {term.status==='active'&&
                       <div className="settings-term-actions">
-                        {term.status==='draft'&&<button type="button" onClick={()=>transition(term)}>Schedule semester</button>}
-                        {term.status==='scheduled'&&<>
-                          <button type="button" onClick={()=>setEditingTerm(term)}>Edit semester details</button>
-                        </>}
-                        {term.status==='active'&&<button type="button" className="danger" onClick={()=>setDeactivating(term)}>Deactivate semester</button>}
+                        <button type="button" className="danger" onClick={()=>setDeactivating(term)}>Deactivate semester</button>
                       </div>}
                   </article>;
                   })}</div>
@@ -95,7 +86,7 @@ export function SchoolYears(){
               })}
             </div>}
             <p className="settings-calendar-help"><strong>About semester status</strong>
-              <span>Schedule a semester in advance. It activates automatically on its start date and closes automatically after its end date. Only one semester can be active at a time.</span></p>
+              <span>Semesters activate automatically when today's school-local date is within their scheduled dates, and close after their end date. Only one semester can be active at a time.</span></p>
           </>}
       </div>
     </div>

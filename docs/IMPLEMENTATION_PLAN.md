@@ -12,7 +12,7 @@ Faculty may attach one optional supported file to an assessment draft in its edi
 
 For student imports started from an open section, scope the preview and commit to that section only. Rows naming another section in the same file are excluded; rows with no section are assigned to the open section. Show new rows in the primary preview table, keep existing rows in a collapsible table, and show errors in a separate table. Existing rows are not importable, and do not describe importing them as valid rows. Import dialogs do not display manual-invitation helper text.
 
-Administrators schedule semesters but cannot activate or reopen them manually. The system activates scheduled semesters on their opening date and closes them after their closing date; when the second semester opens, a previous active semester is closed first. An administrator may deactivate an active semester only from its Settings action after confirming their password. Deactivation is enforced by the API and audited; published academic history remains intact.
+Semesters activate automatically when today's school-local date is within their configured date range; no separate scheduling action is required. The system closes semesters after their end date, and closes any missed draft/scheduled semester without activating it late. When the second semester opens, a previous active semester is closed first. An administrator may deactivate an active semester only from its Settings action after confirming their password. Deactivation is enforced by the API and audited; published academic history remains intact.
 
 ## Answer
 
@@ -66,7 +66,7 @@ The latest academic-calendar requirements supersede the earlier open/closed work
 
 ### Current amendment (2026-10-18)
 
-By explicit user decision, a one-time Alembic data migration resets every existing academic semester to `draft`, matching the initial state of newly created semesters. This includes currently active, scheduled, inactive, and archived rows. It changes no school-year dates, semester dates, enrollments, offerings, published academic records, or closure/audit metadata. Existing transition actions remain available. The migration is intentionally one-way; rolling back the migration revision does not restore prior semester statuses. Applying it removes the active semester until an administrator schedules one and its start date arrives.
+By explicit user decision, a one-time Alembic data migration resets every existing academic semester to `draft`, matching the initial state of newly created semesters. This includes currently active, scheduled, inactive, and archived rows. It changes no school-year dates, semester dates, enrollments, offerings, published academic records, or closure/audit metadata. Existing transition actions remain available. The migration is intentionally one-way; rolling back the migration revision does not restore prior semester statuses. Applying it removes the active semester until a semester's start date arrives.
 
 **Distinction:** Product decisions explicitly confirmed by the user are identified as **confirmed**. Concrete engineering choices added here are **implementation defaults**. They provide a buildable approach without claiming the user individually approved every package, column, or timeout.
 

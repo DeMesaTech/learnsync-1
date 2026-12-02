@@ -180,7 +180,7 @@ def reconcile_term_statuses(db, current_date=None):
             audit(db, None, "term.auto_closed", "term", term.id,
                   {"end_date": term.end_date.isoformat()}, actor_label="system")
             changed = True
-        elif term.status == "scheduled" and term.end_date < today:
+        elif term.status in {"draft", "scheduled"} and term.end_date < today:
             term.status, term.closed_at, term.closed_by = "inactive", now(), None
             audit(db, None, "term.auto_closed", "term", term.id,
                   {"end_date": term.end_date.isoformat(), "never_activated": True},
@@ -190,7 +190,8 @@ def reconcile_term_statuses(db, current_date=None):
     active = next((term for term in terms if term.status == "active"), None)
     if active is None:
         for term in terms:
-            if term.status != "scheduled" or not calendar.is_within_schedule(term, today):
+            if term.status not in {"draft", "scheduled"} \
+                    or not calendar.is_within_schedule(term, today):
                 continue
             year = db.get(SchoolYear, term.school_year_id)
             if (not year or term.start_date < year.start_date or term.end_date > year.end_date

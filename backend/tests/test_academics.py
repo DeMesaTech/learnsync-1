@@ -169,6 +169,23 @@ def test_scheduled_semesters_auto_activate_and_close_on_calendar_dates(db, actor
     assert {event.actor_label for event in events} == {"system"}
 
 
+def test_draft_semester_auto_activates_from_dates_without_scheduling(db, actors):
+    admin = Api("admin@example.com")
+    year = admin.post("/api/school-years", school_year_body()).json()
+    first = year["terms"][0]
+    assert first["status"] == "draft"
+
+    assert commands.reconcile_term_statuses(db, date(2032, 7, 31)) is False
+    assert commands.reconcile_term_statuses(db, date(2032, 8, 1)) is True
+    db.expire_all()
+    activated = db.get(AcademicTerm, uuid.UUID(first["id"]))
+    assert activated.status == "active"
+    event = db.scalar(select(AuditEvent).where(
+        AuditEvent.action == "term.auto_activated",
+        AuditEvent.entity_id == first["id"]))
+    assert event is not None and event.actor_label == "system"
+
+
 def test_missed_scheduled_semester_is_closed_without_late_activation(db, actors):
     admin = Api("admin@example.com")
     term = admin.post("/api/school-years", school_year_body()).json()["terms"][0]
@@ -180,6 +197,21 @@ def test_missed_scheduled_semester_is_closed_without_late_activation(db, actors)
     assert skipped.status == "inactive" and skipped.closed_at is not None
     event = db.scalar(select(AuditEvent).where(
         AuditEvent.action == "term.auto_closed", AuditEvent.entity_id == term["id"]))
+    assert event.actor_label == "system"
+    assert event.details["never_activated"] is True
+
+
+def test_missed_draft_semester_closes_without_late_activation(db, actors):
+    admin = Api("admin@example.com")
+    term = admin.post("/api/school-years", school_year_body()).json()["terms"][0]
+
+    assert commands.reconcile_term_statuses(db, date(2032, 12, 16)) is True
+    db.expire_all()
+    missed = db.get(AcademicTerm, uuid.UUID(term["id"]))
+    assert missed.status == "inactive" and missed.closed_at is not None
+    event = db.scalar(select(AuditEvent).where(
+        AuditEvent.action == "term.auto_closed",
+        AuditEvent.entity_id == term["id"]))
     assert event.actor_label == "system"
     assert event.details["never_activated"] is True
 
