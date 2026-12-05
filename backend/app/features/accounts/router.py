@@ -102,8 +102,11 @@ def accounts(page: int = Query(1, ge=1), page_size: int = Query(25, ge=1, le=100
              role: str | None = Query(None, pattern="^(admin|faculty|student)$"),
              status: str | None = Query(None, pattern="^(invited|active|inactive)$"),
              college_id: UUID | None = None,
+             sort_by: str = Query("display_name", pattern="^(display_name|email|college_name)$"),
+             sort_order: str = Query("asc", pattern="^(asc|desc)$"),
              actor=Depends(admin), db: Session = Depends(get_db)):
-    return queries.list_accounts(db, page, page_size, search, role, status, college_id)
+    return queries.list_accounts(
+        db, page, page_size, search, role, status, college_id, sort_by, sort_order)
 
 
 @router.get("/accounts/count")

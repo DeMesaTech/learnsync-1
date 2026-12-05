@@ -112,7 +112,7 @@ def section_members(db, section_id):
 
 
 def section_roster_page(db, section_id, page, page_size, search, status, offering_id=None,
-                        college_id=None):
+                        college_id=None, sort_by="display_name", sort_order="asc"):
     """Students of a section, a page at a time, with search and a status filter (active, withdrawn, all)."""
     section = db.get(Section, section_id)
     if not section:
@@ -152,7 +152,14 @@ def section_roster_page(db, section_id, page, page_size, search, status, offerin
                SectionMember.status == "active",
                Account.role == "student",
                Account.status == "invited"))
-    rows = db.execute(query.order_by(Account.display_name, Account.id)
+    sort_columns = {
+        "student_number": Account.student_number,
+        "display_name": func.lower(Account.display_name),
+        "email": func.lower(Account.email),
+    }
+    sort_column = sort_columns[sort_by]
+    primary_order = sort_column.asc() if sort_order == "asc" else sort_column.desc()
+    rows = db.execute(query.order_by(primary_order.nulls_last(), Account.id)
                       .limit(page_size).offset((page - 1) * page_size))
     return {"total": total, "page": page, "page_size": page_size,
             "invitation_count": invitation_count,

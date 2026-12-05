@@ -1250,6 +1250,34 @@ def test_the_section_roster_pages_searches_and_filters_and_candidates_exclude_pl
     assert admin.get(f"/api/sections/{uuid_zero()}/roster").status_code == 404
 
 
+def test_section_roster_sorts_supported_columns_across_pages(db, world):
+    admin = world["admin"]
+    section = world["sections"][0]
+    people = [
+        ("zulu.sort@example.com", "Zoe Student", "B-02"),
+        ("mike.sort@example.com", "Amy Student", "C-03"),
+        ("alpha.sort@example.com", "Mia Student", "A-01"),
+    ]
+    for email, name, number in people:
+        person = make_account(db, email, "student", number)
+        person.display_name = name
+        db.commit()
+        assert add_member(world, section, person).status_code == 204
+
+    base = f"/api/sections/{section['id']}/roster?page_size=2"
+    ids = admin.get(base + "&sort_by=student_number&sort_order=asc").json()
+    assert [row["student_number"] for row in ids["items"]] == ["A-01", "B-02"]
+    next_page = admin.get(base + "&page=2&sort_by=student_number&sort_order=asc").json()
+    assert [row["student_number"] for row in next_page["items"]] == ["C-03"]
+
+    names = admin.get(base + "&sort_by=display_name&sort_order=asc").json()
+    assert [row["display_name"] for row in names["items"]] == ["Amy Student", "Mia Student"]
+    emails = admin.get(base + "&sort_by=email&sort_order=desc").json()
+    assert [row["email"] for row in emails["items"]] == [
+        "zulu.sort@example.com", "mike.sort@example.com"]
+    assert admin.get(base + "&sort_by=password_hash").status_code == 422
+
+
 def test_colleges_can_group_subjects_and_reject_usage(world):
     admin = world["admin"]
     college = admin.post("/api/colleges", {

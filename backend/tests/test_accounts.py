@@ -1,3 +1,5 @@
+from uuid import UUID
+
 import pytest
 from conftest import sign_in
 from fastapi import HTTPException
@@ -160,6 +162,43 @@ def test_accounts_can_be_filtered_by_status_and_counted(client, db, actors, head
     assert client.get("/api/accounts/count?search=zzz-nobody").json() == {"total": 0}
     client.post("/api/auth/logout", headers=auth)
     assert client.get("/api/accounts/count").status_code == 401
+
+
+def test_faculty_accounts_sort_by_name_email_and_college_across_pages(client, db, actors, headers):
+    auth = sign_in(client, headers)
+    alpha_college = client.post("/api/colleges", headers=auth, json={
+        "code": "ALPHA", "name": "Alpha Program"
+    }).json()
+    zulu_college = client.post("/api/colleges", headers=auth, json={
+        "code": "ZULU", "name": "Zulu Program"
+    }).json()
+    actors[1].display_name = "Mike Teacher"
+    actors[1].college_id = UUID(zulu_college["id"])
+    db.add_all([
+        Account(email="alpha.teacher@example.com", display_name="Alpha Teacher",
+                role="faculty", status="active", college_id=UUID(alpha_college["id"])),
+        Account(email="zulu.teacher@example.com", display_name="Zulu Teacher",
+                role="faculty", status="active"),
+    ])
+    db.commit()
+
+    base = "/api/accounts?role=faculty&page_size=2"
+    first_page = client.get(base + "&sort_by=display_name&sort_order=asc", headers=auth).json()
+    second_page = client.get(base + "&page=2&sort_by=display_name&sort_order=asc",
+                             headers=auth).json()
+    assert [account["display_name"] for account in first_page] == ["Alpha Teacher", "Mike Teacher"]
+    assert [account["display_name"] for account in second_page] == ["Zulu Teacher"]
+
+    all_accounts = "/api/accounts?role=faculty&page_size=100"
+    emails = client.get(all_accounts + "&sort_by=email&sort_order=desc",
+                        headers=auth).json()
+    assert [account["email"] for account in emails] == [
+        "zulu.teacher@example.com", "faculty@example.com", "alpha.teacher@example.com"]
+    colleges = client.get(all_accounts + "&sort_by=college_name&sort_order=asc",
+                          headers=auth).json()
+    assert [account["display_name"] for account in colleges] == [
+        "Alpha Teacher", "Mike Teacher", "Zulu Teacher"]
+    assert client.get(base + "&sort_by=password_hash", headers=auth).status_code == 422
 
 
 def test_faculty_accounts_can_be_filtered_by_college(client, db, actors, headers, sent):

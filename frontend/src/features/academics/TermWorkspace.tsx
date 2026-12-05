@@ -17,6 +17,9 @@ interface SectionRosterPage{items:SectionRosterRow[];total:number;page:number;pa
 interface BulkInvitationResult{sent:number;failed:number;results:{id:string;email:string;status:'sent'|'failed';message:string}[]}
 interface StudentDraft{first_name:string;middle_name:string;last_name:string;suffix:string;email:string;student_number:string}
 interface TeacherDraft{display_name:string;email:string;college_id:string}
+type RosterSortKey='student_number'|'display_name'|'email';
+type RosterSortOrder='asc'|'desc';
+type FacultySortKey='display_name'|'email'|'college_name';
 
 function duplicateAccountField(error:unknown):'email'|'student_number'|'name'|null{
   if(!(error instanceof ApiError))return null;
@@ -56,6 +59,8 @@ export function TermWorkspace({initialTab='sections',standalone=false}:{initialT
   const [facultyCollegeFilter,setFacultyCollegeFilter]=useState('');
   const [facultyTab,setFacultyTab]=useState<'teachers'|'assignments'>('teachers');
   const [teacherMessage,setTeacherMessage]=useState('');
+  const [selectedTeacherIds,setSelectedTeacherIds]=useState<string[]>([]);
+  const [bulkTeacherAction,setBulkTeacherAction]=useState<'links'|'activate'|'deactivate'|null>(null);
   const [sendingTeacherId,setSendingTeacherId]=useState('');
   const [updatingTeacherId,setUpdatingTeacherId]=useState('');
   const [editingTeacherId,setEditingTeacherId]=useState<string|null>(null);
@@ -83,6 +88,10 @@ export function TermWorkspace({initialTab='sections',standalone=false}:{initialT
   const [bulkActionBusy,setBulkActionBusy]=useState(false);
   const [rosterPage,setRosterPage]=useState(1);
   const [rosterPageSize,setRosterPageSize]=useState(25);
+  const [rosterSortKey,setRosterSortKey]=useState<RosterSortKey>('display_name');
+  const [rosterSortOrder,setRosterSortOrder]=useState<RosterSortOrder>('asc');
+  const [facultySortKey,setFacultySortKey]=useState<FacultySortKey>('display_name');
+  const [facultySortOrder,setFacultySortOrder]=useState<RosterSortOrder>('asc');
   const [editingStudentId,setEditingStudentId]=useState<string|null>(null);
   const [studentDraft,setStudentDraft]=useState<StudentDraft|null>(null);
   const [savingStudentId,setSavingStudentId]=useState<string|null>(null);
@@ -94,9 +103,10 @@ export function TermWorkspace({initialTab='sections',standalone=false}:{initialT
   const term=year?.terms.find(t=>t.id===termId);
   const closed=!!term&&term.status!=='active';
   const teacherSearchValue=useDebouncedValue(teacherSearch);
+  useEffect(()=>setSelectedTeacherIds([]),[teacherSearch,facultyCollegeFilter]);
   const facultyAccounts=useQuery({
-    queryKey:['faculty-management-accounts',teacherSearchValue,facultyCollegeFilter],
-    queryFn:()=>api<Account[]>(`/accounts?role=faculty&page_size=100&search=${encodeURIComponent(teacherSearchValue)}${facultyCollegeFilter?`&college_id=${facultyCollegeFilter}`:''}`),
+    queryKey:['faculty-management-accounts',teacherSearchValue,facultyCollegeFilter,facultySortKey,facultySortOrder],
+    queryFn:()=>api<Account[]>(`/accounts?role=faculty&page_size=100&search=${encodeURIComponent(teacherSearchValue)}&sort_by=${facultySortKey}&sort_order=${facultySortOrder}${facultyCollegeFilter?`&college_id=${facultyCollegeFilter}`:''}`),
     enabled:activeTab==='offerings',
   });
   const facultyOptions=useQuery({
@@ -119,8 +129,8 @@ export function TermWorkspace({initialTab='sections',standalone=false}:{initialT
     :yearSections;
   const selectedSection=filteredYearSections.find(section=>section.id===selectedSectionId)??filteredYearSections[0];
   const roster=useQuery({
-    queryKey:['section-roster',selectedSection?.id,courseFilter,rosterPage,rosterPageSize,rosterSearch],
-    queryFn:()=>api<SectionRosterPage>(`/sections/${selectedSection!.id}/roster?page=${rosterPage}&page_size=${rosterPageSize}&status=active&search=${encodeURIComponent(rosterSearch)}${courseFilter?`&college_id=${courseFilter}`:''}`),
+    queryKey:['section-roster',selectedSection?.id,courseFilter,rosterPage,rosterPageSize,rosterSearch,rosterSortKey,rosterSortOrder],
+    queryFn:()=>api<SectionRosterPage>(`/sections/${selectedSection!.id}/roster?page=${rosterPage}&page_size=${rosterPageSize}&status=active&search=${encodeURIComponent(rosterSearch)}&sort_by=${rosterSortKey}&sort_order=${rosterSortOrder}${courseFilter?`&college_id=${courseFilter}`:''}`),
     enabled:!!selectedSection,
   });
   useEffect(()=>{
@@ -302,6 +312,71 @@ export function TermWorkspace({initialTab='sections',standalone=false}:{initialT
     }catch(err){setTeacherMessage(errorText(err))}
     finally{setUpdatingTeacherId('')}
   }
+  async function sendSelectedTeacherLinks(){
+    const accounts=(facultyAccounts.data??[]).filter(account=>
+      selectedTeacherIds.includes(account.id)&&account.status!=='inactive');
+    if(!accounts.length||!await ask({
+      title:`Send links to ${accounts.length} selected teachers?`,
+      message:'Invited teachers receive invitation links and active teachers receive password-reset links. Inactive accounts are skipped.',
+      yes:'Send links',
+    }))return;
+    setBulkTeacherAction('links');
+    setTeacherMessage('');
+    try{
+      const result=await post<BulkInvitationResult>('/accounts/send-links',{
+        account_ids:accounts.map(account=>account.id),
+      });
+      const failedIds=new Set(result.results.filter(item=>item.status==='failed').map(item=>item.id));
+      const attemptedIds=new Set(accounts.map(account=>account.id));
+      setSelectedTeacherIds(current=>current.filter(id=>!attemptedIds.has(id)||failedIds.has(id)));
+      if(result.failed){
+        const failures=result.results.filter(item=>item.status==='failed')
+          .map(item=>`${item.email}: ${item.message}`);
+        setTeacherMessage(`Could not send ${result.failed} link${result.failed===1?'':'s'}. ${failures.join(' ')}`);
+      }
+      toast(result.sent
+        ?`${result.sent} link${result.sent===1?'':'s'} sent${result.failed?`; ${result.failed} failed`:''}.`
+        :result.failed?'Some links could not be sent.':'No links were sent.');
+    }catch(err){setTeacherMessage(errorText(err))}
+    finally{setBulkTeacherAction(null)}
+  }
+  async function changeSelectedTeacherStatus(status:'active'|'inactive'){
+    const previousStatus=status==='active'?'inactive':'active';
+    const accounts=(facultyAccounts.data??[]).filter(account=>
+      selectedTeacherIds.includes(account.id)&&account.status===previousStatus);
+    if(!accounts.length)return;
+    const action=status==='inactive'?'Deactivate':'Activate';
+    if(!await ask({
+      title:`${action} ${accounts.length} selected teacher${accounts.length===1?'':'s'}?`,
+      message:status==='inactive'
+        ?'These teachers will lose account access. Their teaching and audit history will be preserved.'
+        :'These teachers will regain account access.',
+      yes:action,
+      danger:status==='inactive',
+    }))return;
+    setBulkTeacherAction(status==='active'?'activate':'deactivate');
+    setTeacherMessage('');
+    try{
+      const succeeded:string[]=[];
+      const failures:string[]=[];
+      for(const account of accounts){
+        try{
+          await send('PATCH',`/accounts/${account.id}/status`,{status});
+          succeeded.push(account.id);
+        }catch(error){failures.push(`${account.display_name}: ${errorText(error)}`)}
+      }
+      setSelectedTeacherIds(current=>current.filter(id=>!succeeded.includes(id)));
+      queryClient.invalidateQueries({queryKey:['faculty-management-accounts']});
+      queryClient.invalidateQueries({queryKey:['faculty-assignment-options']});
+      queryClient.invalidateQueries({queryKey:['faculty-takeover-options']});
+      if(failures.length){
+        setTeacherMessage(`Could not update ${failures.length} teacher account${failures.length===1?'':'s'}. ${failures.join(' ')}`);
+      }
+      toast(succeeded.length
+        ?`${succeeded.length} teacher account${succeeded.length===1?'':'s'} ${status==='active'?'activated':'deactivated'}${failures.length?`; ${failures.length} failed`:''}.`
+        :failures.length?'Some teacher accounts could not be updated.':'No teacher accounts were updated.');
+    }finally{setBulkTeacherAction(null)}
+  }
   async function saveTeacher(account:Account){
     if(!teacherDraft)return;
     const emailChanged=account.email.trim().toLowerCase()!==teacherDraft.email.trim().toLowerCase();
@@ -362,6 +437,12 @@ export function TermWorkspace({initialTab='sections',standalone=false}:{initialT
   const visibleTeacherGroups=teacherGroups?.filter(group=>
     (!teacherFilter||group.id===teacherFilter)&&facultyAccountById.has(group.id));
   const visibleFacultyAccounts=facultyAccounts.data??[];
+  const selectedFacultyAccounts=visibleFacultyAccounts.filter(account=>selectedTeacherIds.includes(account.id));
+  const allVisibleFacultySelected=visibleFacultyAccounts.length>0&&visibleFacultyAccounts.every(account=>
+    selectedTeacherIds.includes(account.id));
+  const selectedLinkEligibleFaculty=selectedFacultyAccounts.filter(account=>account.status!=='inactive');
+  const selectedActiveFaculty=selectedFacultyAccounts.filter(account=>account.status==='active');
+  const selectedInactiveFaculty=selectedFacultyAccounts.filter(account=>account.status==='inactive');
   const collegeById=new Map((colleges.data??[]).map(college=>[college.id,college]));
   const assignmentTeachers=facultyOptions.data??[];
   const totalSections=sections.data?.length ?? 0;
@@ -372,6 +453,28 @@ export function TermWorkspace({initialTab='sections',standalone=false}:{initialT
   const selectableRosterRows=rosterRows.filter(student=>student.account_status!=='inactive');
   const everyVisibleStudentSelected=selectableRosterRows.length>0&&selectableRosterRows.every(student=>
     selectedStudents.some(selected=>selected.student_id===student.student_id));
+  const rosterSortHeader=(field:RosterSortKey,label:string)=>{
+    const active=rosterSortKey===field;
+    const nextOrder:RosterSortOrder=active&&rosterSortOrder==='asc'?'desc':'asc';
+    const direction=active?(rosterSortOrder==='asc'?'↑':'↓'):'↕';
+    return <button type="button" className="table-sort-button"
+      aria-label={`Sort by ${label} ${nextOrder==='asc'?'ascending':'descending'}`}
+      title={`Sort by ${label} ${nextOrder==='asc'?'ascending':'descending'}`}
+      onClick={()=>{setRosterSortKey(field);setRosterSortOrder(nextOrder);setRosterPage(1)}}>
+      <span>{label}</span><span className="table-sort-indicator" aria-hidden="true">{direction}</span>
+    </button>;
+  };
+  const facultySortHeader=(field:FacultySortKey,label:string)=>{
+    const active=facultySortKey===field;
+    const nextOrder:RosterSortOrder=active&&facultySortOrder==='asc'?'desc':'asc';
+    const direction=active?(facultySortOrder==='asc'?'↑':'↓'):'↕';
+    return <button type="button" className="table-sort-button"
+      aria-label={`Sort by ${label} ${nextOrder==='asc'?'ascending':'descending'}`}
+      title={`Sort by ${label} ${nextOrder==='asc'?'ascending':'descending'}`}
+      onClick={()=>{setFacultySortKey(field);setFacultySortOrder(nextOrder)}}>
+      <span>{label}</span><span className="table-sort-indicator" aria-hidden="true">{direction}</span>
+    </button>;
+  };
 
   if(years.isPending)return <p>Loading…</p>;
   if(!term)return <section className="panel"><h1>Term not found</h1><Link to="/admin/settings">Back to Settings</Link></section>;
@@ -489,7 +592,10 @@ export function TermWorkspace({initialTab='sections',standalone=false}:{initialT
                     onChange={event=>setSelectedStudents(current=>event.target.checked
                       ?[...current,...selectableRosterRows.filter(student=>!current.some(selected=>selected.student_id===student.student_id))]
                       :current.filter(student=>!selectableRosterRows.some(row=>row.student_id===student.student_id)))}/></th>
-                    <th scope="col">ID number</th><th scope="col">Name</th><th scope="col">Email</th><th scope="col">Status</th><th scope="col">Action</th></tr></thead>
+                    <th className="sortable-column-heading" scope="col" aria-sort={rosterSortKey==='student_number'?(rosterSortOrder==='asc'?'ascending':'descending'):'none'}>{rosterSortHeader('student_number','ID number')}</th>
+                    <th className="sortable-column-heading" scope="col" aria-sort={rosterSortKey==='display_name'?(rosterSortOrder==='asc'?'ascending':'descending'):'none'}>{rosterSortHeader('display_name','Name')}</th>
+                    <th className="sortable-column-heading" scope="col" aria-sort={rosterSortKey==='email'?(rosterSortOrder==='asc'?'ascending':'descending'):'none'}>{rosterSortHeader('email','Email')}</th>
+                    <th scope="col">Status</th><th scope="col">Action</th></tr></thead>
                   <tbody>{roster.data.items.map(student=>{
                     const rowDraft=editingStudentId===student.student_id?studentDraft:null;
                     const isEditing=rowDraft!==null;
@@ -549,11 +655,38 @@ export function TermWorkspace({initialTab='sections',standalone=false}:{initialT
               </select>
             </label>
           </div>
+          {selectedTeacherIds.length>0&&<div className="actions faculty-bulk-actions">
+            <span role="status">{selectedTeacherIds.length} selected</span>
+            {selectedLinkEligibleFaculty.length>0&&<button type="button" disabled={bulkTeacherAction!==null||sendingTeacherId!==''||updatingTeacherId!==''}
+              onClick={()=>void sendSelectedTeacherLinks()}>Send links to selected</button>}
+            {selectedActiveFaculty.length>0&&<button type="button" className="danger"
+              disabled={bulkTeacherAction!==null||sendingTeacherId!==''||updatingTeacherId!==''}
+              onClick={()=>void changeSelectedTeacherStatus('inactive')}>Deactivate selected ({selectedActiveFaculty.length})</button>}
+            {selectedInactiveFaculty.length>0&&<button type="button"
+              disabled={bulkTeacherAction!==null||sendingTeacherId!==''||updatingTeacherId!==''}
+              onClick={()=>void changeSelectedTeacherStatus('active')}>Activate selected ({selectedInactiveFaculty.length})</button>}
+            <button type="button" className="linklike" disabled={bulkTeacherAction!==null}
+              onClick={()=>setSelectedTeacherIds([])}>Clear selection</button>
+          </div>}
           {facultyAccounts.isPending?<p>Loading teachers…</p>:facultyAccounts.error?<p role="alert">{facultyAccounts.error.message}</p>:
             visibleFacultyAccounts.length===0?<p className="muted">No teachers match these filters.</p>:
             <div className="table-wrap" tabIndex={0} role="region" aria-label="Teacher accounts">
-              <table className="teacher-account-table"><thead><tr><th scope="col">Teacher</th><th scope="col">Email</th><th scope="col">College / program</th><th scope="col">Status</th><th scope="col">Actions</th></tr></thead>
+              <table className="teacher-account-table"><thead><tr>
+                <th scope="col"><input type="checkbox" aria-label="Select every teacher on this page"
+                  checked={allVisibleFacultySelected} disabled={bulkTeacherAction!==null}
+                  onChange={event=>setSelectedTeacherIds(current=>event.target.checked
+                    ?[...current,...visibleFacultyAccounts.filter(account=>!current.includes(account.id)).map(account=>account.id)]
+                    :current.filter(id=>!visibleFacultyAccounts.some(account=>account.id===id)))}/></th>
+                <th className="sortable-column-heading" scope="col" aria-sort={facultySortKey==='display_name'?(facultySortOrder==='asc'?'ascending':'descending'):'none'}>{facultySortHeader('display_name','Teacher')}</th>
+                <th className="sortable-column-heading" scope="col" aria-sort={facultySortKey==='email'?(facultySortOrder==='asc'?'ascending':'descending'):'none'}>{facultySortHeader('email','Email')}</th>
+                <th className="sortable-column-heading" scope="col" aria-sort={facultySortKey==='college_name'?(facultySortOrder==='asc'?'ascending':'descending'):'none'}>{facultySortHeader('college_name','College / program')}</th>
+                <th scope="col">Status</th><th scope="col">Actions</th></tr></thead>
                 <tbody>{visibleFacultyAccounts.map(account=><tr key={account.id}>
+                  <td><input type="checkbox" aria-label={`Select ${account.display_name}`}
+                    checked={selectedTeacherIds.includes(account.id)} disabled={bulkTeacherAction!==null}
+                    onChange={event=>setSelectedTeacherIds(current=>event.target.checked
+                      ?current.includes(account.id)?current:[...current,account.id]
+                      :current.filter(id=>id!==account.id))}/></td>
                   {editingTeacherId===account.id&&teacherDraft
                     ?<><th scope="row"><input form={`teacher-edit-${account.id}`} aria-label={`Name for ${account.display_name}`} maxLength={150} required value={teacherDraft.display_name}
                         onChange={event=>setTeacherDraft(current=>current?{...current,display_name:event.target.value}:current)}/></th>
@@ -573,7 +706,7 @@ export function TermWorkspace({initialTab='sections',standalone=false}:{initialT
                     ?`${collegeById.get(account.college_id)?.name??'Unknown college / program'}${collegeById.get(account.college_id)?.status==='inactive'?' (inactive)':''}`
                     :'Not assigned'}</td></>}
                   <td><span className="badge">{account.status}</span></td>
-                  <td><div className="actions">
+                  <td><div className="actions teacher-row-actions">
                     {editingTeacherId===account.id&&teacherDraft
                       ?<><form id={`teacher-edit-${account.id}`} onSubmit={event=>{event.preventDefault();void saveTeacher(account)}}/>
                         <button type="submit" form={`teacher-edit-${account.id}`} className="primary icon-button" title="Save" aria-label={`Save ${account.display_name}`}
@@ -581,22 +714,22 @@ export function TermWorkspace({initialTab='sections',standalone=false}:{initialT
                         <button type="button" className="icon-button" title="Cancel" aria-label={`Cancel editing ${account.display_name}`}
                           disabled={savingTeacherId===account.id} onClick={()=>{setEditingTeacherId(null);setTeacherDraft(null)}}><StudentManagementIcon name="cancel"/></button></>
                       :<><button type="button" className="icon-button" title="Edit teacher" aria-label={`Edit ${account.display_name}`}
-                          disabled={savingTeacherId!==null||updatingTeacherId===account.id||sendingTeacherId===account.id}
+                        disabled={bulkTeacherAction!==null||savingTeacherId!==null||updatingTeacherId===account.id||sendingTeacherId===account.id}
                           onClick={()=>{setTeacherMessage('');setEditingTeacherId(account.id);setTeacherDraft({
                             display_name:account.display_name,email:account.email,college_id:account.college_id??'',
                           })}}><StudentManagementIcon name="edit"/></button>
                         <button type="button" className="danger icon-button" title="Remove college / program assignment" aria-label={`Remove college / program assignment for ${account.display_name}`}
-                          disabled={updatingTeacherId===account.id||sendingTeacherId===account.id||!account.college_id} onClick={()=>void removeTeacherCollege(account)}>
+                          disabled={bulkTeacherAction!==null||updatingTeacherId===account.id||sendingTeacherId===account.id||!account.college_id} onClick={()=>void removeTeacherCollege(account)}>
                           <StudentManagementIcon name="delete"/>
                         </button>
                         {account.status!=='invited'&&<button type="button" className="icon-button" title={account.status==='inactive'?'Activate account':'Deactivate account'}
                           aria-label={`${account.status==='inactive'?'Activate':'Deactivate'} ${account.display_name}'s account`}
-                          disabled={updatingTeacherId===account.id||sendingTeacherId===account.id} onClick={()=>void changeTeacherStatus(account)}>
+                          disabled={bulkTeacherAction!==null||updatingTeacherId===account.id||sendingTeacherId===account.id} onClick={()=>void changeTeacherStatus(account)}>
                           <StudentManagementIcon name={account.status==='inactive'?'activate':'deactivate'}/>
                         </button>}
                         <button type="button" className="icon-button" title={account.status==='inactive'?'Inactive accounts cannot receive links':account.status==='invited'?'Send invitation':'Send password-reset link'}
                           aria-label={account.status==='inactive'?`No email link available for inactive teacher ${account.display_name}`:`${account.status==='invited'?'Send invitation':'Send password-reset link'} to ${account.display_name}`}
-                          disabled={updatingTeacherId===account.id||sendingTeacherId===account.id||account.status==='inactive'} onClick={()=>void sendTeacherLink(account)}>
+                          disabled={bulkTeacherAction!==null||updatingTeacherId===account.id||sendingTeacherId===account.id||account.status==='inactive'} onClick={()=>void sendTeacherLink(account)}>
                           <StudentManagementIcon name="mail"/>
                         </button></>}
                   </div></td>

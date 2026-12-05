@@ -1,5 +1,7 @@
 from sqlalchemy import func, select
 
+from app.features.academics.models import College
+
 from .models import Account, AuditEvent
 
 
@@ -22,9 +24,18 @@ def count_accounts(db, search, role=None, status=None, college_id=None):
         filtered(search, role, status, college_id).subquery())) or 0
 
 
-def list_accounts(db, page, page_size, search, role=None, status=None, college_id=None):
+def list_accounts(db, page, page_size, search, role=None, status=None, college_id=None,
+                  sort_by="display_name", sort_order="asc"):
     query = filtered(search, role, status, college_id)
-    return db.scalars(query.order_by(Account.display_name, Account.id)
+    if sort_by == "college_name":
+        query = query.outerjoin(College, Account.college_id == College.id)
+        sort_column = func.lower(College.name)
+    elif sort_by == "email":
+        sort_column = func.lower(Account.email)
+    else:
+        sort_column = Account.display_name
+    primary_order = sort_column.asc() if sort_order == "asc" else sort_column.desc()
+    return db.scalars(query.order_by(primary_order.nulls_last(), Account.id)
                       .offset((page - 1) * page_size).limit(page_size)).all()
 
 

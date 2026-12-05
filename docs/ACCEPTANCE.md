@@ -1,5 +1,21 @@
 # Acceptance status
 
+### 2026-12-05 (Matching teacher table dimensions)
+- Matched the teacher-account table width behavior to the student roster table: full available width with an 880px minimum, scrolling within its table region when needed. Both tables use 44px body rows and matching cell padding. Removed inherited vertical margins that had expanded faculty rows to 67px; sortable header buttons now fill their cells and highlight the full cell on hover.
+- Frontend production build/type-check and `git diff --check` passed.
+
+### 2026-12-05 (Faculty table sorting and selection)
+- Added accessible server-side sorting for Teacher, Email, and College/program, plus row and select-all checkboxes. Selection resets when the faculty search or college filter changes.
+- Added confirmed bulk invitation/password-reset link sends and activate/deactivate actions. Inactive accounts are excluded from link sends; status changes preserve account history and report individual failures.
+- Faculty sort and college-filter API tests: `2 passed`. Backend Ruff, frontend production build/type-check, targeted ESLint, E2E script syntax check, and `git diff --check` passed.
+- A broader targeted run also exercised an existing bulk-link test, which failed on reauthentication after logout (`401 session_expired`); it did not fail on the table-sort assertions. The data-creating admin-lists browser E2E was not run because a disposable database was not confirmed. The build retains the existing Vite large-chunk advisory.
+
+### 2026-12-05 (Admin roster table consistency and sorting)
+- Standardized compact cell spacing, typography, action-icon sizing, and 44px body-row heights across the student roster and teacher-account tables while preserving horizontal table scrolling.
+- Added accessible ascending/descending header controls for student number, name, and email. Sorting is server-side and remains correct across roster pages; name remains the default order.
+- Backend roster sorting and existing paging/search/filter regressions: `2 passed`. Backend Ruff, focused frontend ESLint, frontend build/type-check, E2E script syntax, and `git diff --check` passed.
+- The admin-lists browser E2E was not run because it creates records and requires explicit confirmation of a disposable database (`ADMIN_LISTS_E2E_DISPOSABLE=1`). The build retains the existing Vite large-chunk advisory.
+
 ### 2026-12-05 (School-year prospectus versions)
 - The Prospectus page can switch between the current catalog and draft school-year versions; Settings links directly to each editable draft. Unedited drafts continue to inherit master-catalog changes. The first draft-specific edit or upload snapshots the current catalog, after which that version is isolated and locked once either semester leaves draft status.
 - Subject reads, edits, imports, offering creation, and copied offerings now resolve against the selected school-year version. Existing offerings retain their original subject references. Catalog cleanup skips year-specific snapshots.

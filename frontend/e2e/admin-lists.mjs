@@ -64,6 +64,16 @@ try{
   check('the year-level view shows student number, name, email and account status',
     await p.locator('table:has(caption:text("Students in BSE 1A")) tbody tr').count()===20&&
     (await p.locator('table:has(caption:text("Students in BSE 1A")) thead').innerText()).includes('Status'));
+  const rosterTable=p.locator('table:has(caption:text("Students in BSE 1A"))');
+  await rosterTable.getByRole('button',{name:'Sort by ID number ascending'}).click();
+  check('the roster ID-number header sorts ascending and exposes its state',
+    await rosterTable.locator('thead th').nth(1).getAttribute('aria-sort')==='ascending');
+  await rosterTable.getByRole('button',{name:'Sort by ID number descending'}).click();
+  check('the roster ID-number header toggles to descending',
+    await rosterTable.locator('thead th').nth(1).getAttribute('aria-sort')==='descending');
+  const rowHeights=await rosterTable.locator('tbody tr').evaluateAll(rows=>
+    rows.map(row=>Math.round(row.getBoundingClientRect().height)));
+  check('roster body rows render at a consistent height',new Set(rowHeights).size===1,rowHeights.join(', '));
   check('pending section invitations have a bulk invite action',
     await p.getByRole('button',{name:/Invite all 20 students awaiting invitation/}).isEnabled());
   const editedRow=p.getByRole('row').filter({hasText:'List Student 04'});
@@ -298,6 +308,27 @@ try{
     (await addTeacher.getByRole('heading').innerText()).includes(`duplicate full name: ${enteredTeacherName}`));
   await addTeacher.getByRole('button',{name:'Cancel'}).click();
   await addTeacher.waitFor({state:'detached'});
+  const facultyTable=p.locator('.teacher-account-table');
+  await facultyTable.getByRole('button',{name:'Sort by Teacher descending'}).click();
+  check('the faculty Teacher header sorts and announces its direction',
+    await facultyTable.locator('thead th').nth(1).getAttribute('aria-sort')==='descending');
+  await facultyTable.getByRole('button',{name:'Sort by Email ascending'}).click();
+  check('the faculty Email header is sortable',
+    await facultyTable.locator('thead th').nth(2).getAttribute('aria-sort')==='ascending');
+  check('faculty sort buttons fill their header cells',
+    await facultyTable.locator('thead th').nth(1).evaluate(cell=>{
+      const cellRect=cell.getBoundingClientRect();
+      const buttonRect=cell.querySelector('button').getBoundingClientRect();
+      return Math.abs(cellRect.width-buttonRect.width)<2&&Math.abs(cellRect.height-buttonRect.height)<2;
+    }));
+  await p.getByLabel('Select every teacher on this page').check();
+  const facultyRowHeights=await facultyTable.locator('tbody tr').evaluateAll(rows=>
+    rows.map(row=>Math.round(row.getBoundingClientRect().height)));
+  check('faculty selection exposes confirmed bulk actions and consistent row heights',
+    await facultyTable.locator('tbody input[type=checkbox]:checked').count()===await facultyTable.locator('tbody tr').count()&&
+    await p.getByRole('button',{name:'Clear selection'}).count()===1&&
+    facultyRowHeights.length>0&&new Set(facultyRowHeights).size===1&&facultyRowHeights[0]===44);
+  await p.getByRole('button',{name:'Clear selection'}).click();
 
   // ---- teacher import actions reflect only newly importable accounts
   await p.goto('/admin/offerings');await p.waitForLoadState('networkidle');

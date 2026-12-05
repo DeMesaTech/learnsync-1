@@ -223,10 +223,13 @@ def send_section_invitations(section_id: UUID, actor=Depends(admin),
 @router.get("/sections/{section_id}/roster")
 def section_roster(section_id: UUID, page: int = Query(1, ge=1), page_size: int = Query(25, ge=1, le=100),
                    search: str = Query("", max_length=100), status: str = Query("active", pattern="^(active|withdrawn|all)$"),
+                   sort_by: str = Query("display_name", pattern="^(student_number|display_name|email)$"),
+                   sort_order: str = Query("asc", pattern="^(asc|desc)$"),
                    offering_id: UUID | None = None, college_id: UUID | None = None,
                    actor=Depends(admin), db: Session = Depends(get_db)):
     return queries.section_roster_page(
-        db, section_id, page, page_size, search, status, offering_id, college_id)
+        db, section_id, page, page_size, search, status, offering_id, college_id,
+        sort_by, sort_order)
 
 
 @router.get("/sections/{section_id}/candidates")
