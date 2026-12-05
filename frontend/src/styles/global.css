@@ -2,10 +2,6 @@
   box-sizing: border-box
 }
 
-#root {
-  zoom: .9
-}
-
 body {
   margin: 0;
   background: var(--canvas);

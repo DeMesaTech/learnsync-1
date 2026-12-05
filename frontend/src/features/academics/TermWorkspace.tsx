@@ -41,9 +41,11 @@ export function TermWorkspace({initialTab='sections',standalone=false}:{initialT
     return openTerm?.id ?? '';
   },[years.data]);
   const termId=routeTermId ?? fallbackTermId;
+  const workspaceSchoolYearId=years.data?.find(year=>year.terms.some(item=>item.id===termId))?.id;
   const sections=useQuery({queryKey:['sections',termId],enabled:!!termId,queryFn:()=>api<Section[]>(`/terms/${termId}/sections`)});
   const offerings=useQuery({queryKey:['offerings',termId],enabled:!!termId,queryFn:()=>api<OfferingSummary[]>(`/terms/${termId}/offerings`)});
-  const subjects=useQuery({queryKey:['subjects',false],queryFn:()=>api<Subject[]>('/subjects')});
+  const subjects=useQuery({queryKey:['subjects',false,workspaceSchoolYearId],enabled:!!workspaceSchoolYearId,
+    queryFn:()=>api<Subject[]>(`/subjects?school_year_id=${workspaceSchoolYearId}`)});
   const colleges=useQuery({queryKey:['colleges'],queryFn:()=>api<College[]>('/colleges')});
   const [dialog,setDialog]=useState<'section'|'offering'|null>(null);
   const [studentImportOpen,setStudentImportOpen]=useState(false);

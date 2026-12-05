@@ -525,6 +525,7 @@ This reference lists all 50 tables in the `public` schema and their columns. The
 | - | `label` |
 | - | `start_date` |
 | - | `end_date` |
+| - | `prospectus_initialized` |
 | - | `created_at` |
 
 ## `section`
@@ -615,6 +616,7 @@ This reference lists all 50 tables in the `public` schema and their columns. The
 | - | `description` |
 | - | `status` |
 | FK -> `college`.`id` | `college_id` |
+| FK -> `school_year`.`id` | `school_year_id` |
 | - | `prerequisite` |
 
 ## `submission_permission`

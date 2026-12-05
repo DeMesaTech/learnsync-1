@@ -10,7 +10,6 @@ from app.features.accounts.commands import send_import_invitation_batch
 from app.security import current_account, require_role, verify_password
 
 from . import commands, imports, queries
-from .models import AcademicTerm
 from .schemas import (
     BulkOfferingInput,
     CollegeInput,
@@ -22,6 +21,7 @@ from .schemas import (
     OfferingUpdate,
     Revision,
     SchoolYearInput,
+    SchoolYearUpdate,
     SectionBatchInput,
     SectionInput,
     SectionStudentCreate,
@@ -57,6 +57,13 @@ def create_school_year(data: SchoolYearInput, actor=Depends(admin), db: Session 
     return next(y for y in queries.school_years(db) if y["id"] == year.id)
 
 
+@router.patch("/school-years/{school_year_id}")
+def update_school_year(school_year_id: UUID, data: SchoolYearUpdate,
+                       actor=Depends(admin), db: Session = Depends(get_db)):
+    year = commands.update_school_year(db, actor, school_year_id, data)
+    return next(y for y in queries.school_years(db) if y["id"] == year.id)
+
+
 @router.patch("/terms/{term_id}")
 def update_term(term_id: UUID, data: TermUpdate, actor=Depends(admin),
                 db: Session = Depends(get_db)):
@@ -70,10 +77,7 @@ def schedule_term(term_id: UUID, actor=Depends(admin), db: Session = Depends(get
 
 @router.post("/terms/{term_id}/activate")
 def activate_term(term_id: UUID, actor=Depends(admin), db: Session = Depends(get_db)):
-    term = commands.get_or_404(db, AcademicTerm, term_id, "Term")
-    if term.status == "active":
-        return queries.term_view(term)
-    fail(409, "term_auto_managed", "Semesters activate automatically on their scheduled start date.")
+    return queries.term_view(commands.activate_term(db, actor, term_id))
 
 
 @router.post("/terms/{term_id}/close")
@@ -86,7 +90,7 @@ def close_term(term_id: UUID, data: TermDeactivation, actor=Depends(admin),
 
 @router.post("/terms/{term_id}/reopen")
 def reopen_term(term_id: UUID, actor=Depends(admin)):
-    fail(409, "term_auto_managed", "Semesters cannot be activated manually.")
+    fail(409, "term_auto_managed", "Closed semesters cannot be reopened.")
 
 
 @router.post("/terms/{term_id}/copy-structure", status_code=204)
@@ -127,8 +131,9 @@ def delete_college(college_id: UUID, actor=Depends(admin), db: Session = Depends
 
 @router.get("/subjects")
 def subjects(include_archived: bool = False, college_id: UUID | None = None,
+             school_year_id: UUID | None = None,
              actor=Depends(admin), db: Session = Depends(get_db)):
-    return queries.subjects(db, include_archived, college_id)
+    return queries.subjects(db, include_archived, college_id, school_year_id)
 
 
 @router.post("/subjects", status_code=201)
@@ -345,6 +350,7 @@ def upload_prospectus(
     file: UploadFile = File(...),
     operation: Literal["update", "add"] = Form(...),
     college_id: UUID | None = Form(None),
+    school_year_id: UUID | None = Form(None),
     college_code: str | None = Form(None),
     college_name: str | None = Form(None),
     college_description: str = Form(""),
@@ -373,7 +379,8 @@ def upload_prospectus(
         if field_errors:
             fail(422, "college_details_invalid", "Check the new college details.", field_errors)
         college_data = CollegeInput(code=code, name=name, description=description)
-    return imports.upload_prospectus(db, actor, file, college_id, college_data)
+    return imports.upload_prospectus(
+        db, actor, file, college_id, college_data, school_year_id)
 
 
 @router.get("/prospectus-imports/{import_id}")

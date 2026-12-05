@@ -204,11 +204,12 @@ def commit_student_import(db, actor, import_id):
 
 # ---------- prospectus ----------
 
-def validate_draft(db, draft, college_id=None):
+def validate_draft(db, draft, college_id=None, school_year_id=None):
     existing = set()
     if college_id is not None:
         existing = set(db.scalars(select(Subject.code).where(
-            Subject.college_id == college_id)))
+            Subject.college_id == college_id,
+            Subject.school_year_id == school_year_id)))
     seen, out = set(), []
     for index, row in enumerate(draft, start=1):
         errors = []
@@ -322,10 +323,14 @@ def commit_prospectus(db, actor, import_id, expected_revision, college_id):
     return {"created": created, "skipped_existing": len(rows) - created}
 
 
-def upload_prospectus(db, actor, upload, college_id, college_data: CollegeInput | None):
+def upload_prospectus(db, actor, upload, college_id, college_data: CollegeInput | None,
+                      school_year_id=None):
     if (college_id is None) == (college_data is None):
         fail(422, "college_selection_required",
              "Choose an existing college or provide details for a new college.")
+    if school_year_id is not None:
+        year = commands.editable_prospectus_year(db, school_year_id)
+        commands.ensure_prospectus_version(db, year)
 
     college = None
     if college_id is not None:
@@ -361,7 +366,7 @@ def upload_prospectus(db, actor, upload, college_id, college_data: CollegeInput 
 
         if college_data is not None:
             college = commands.prepare_college(db, actor, college_data)
-        rows = validate_draft(db, draft, college.id)
+        rows = validate_draft(db, draft, college.id, school_year_id)
         invalid_rows = [row for row in rows if row["errors"]]
         if invalid_rows:
             fail(422, "prospectus_rows_invalid",
@@ -379,7 +384,8 @@ def upload_prospectus(db, actor, upload, college_id, college_data: CollegeInput 
                 continue
             db.add(Subject(code=row["code"], title=row["title"], units=Decimal(row["units"]),
                            year_level=row["year_level"], semester=row["semester"],
-                           prerequisite=row["prerequisite"], college_id=college.id))
+                           prerequisite=row["prerequisite"], college_id=college.id,
+                           school_year_id=school_year_id))
             created += 1
         audit(db, actor, "prospectus.uploaded", "prospectus_import", imp.id,
               {"rows": len(draft), "college_id": str(college.id)})
@@ -387,9 +393,12 @@ def upload_prospectus(db, actor, upload, college_id, college_data: CollegeInput 
               {"created": created, "skipped_existing": len(rows) - created,
                "college_id": str(college.id)})
         db.commit()
-        return {"college": {"id": college.id, "code": college.code, "name": college.name},
-                "created": created, "skipped_existing": len(rows) - created,
-                "warnings": warnings}
+        result = {"college": {"id": college.id, "code": college.code, "name": college.name},
+                  "created": created, "skipped_existing": len(rows) - created,
+                  "warnings": warnings}
+        if school_year_id is not None:
+            result["school_year_id"] = school_year_id
+        return result
     except Exception:
         db.rollback()
         if stored_file is not None:

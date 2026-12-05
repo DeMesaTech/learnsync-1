@@ -3,6 +3,7 @@ from datetime import date, datetime
 from decimal import Decimal
 
 from sqlalchemy import (
+    Boolean,
     CheckConstraint,
     Date,
     DateTime,
@@ -41,6 +42,8 @@ class SchoolYear(Base):
     label: Mapped[str] = mapped_column(String(30), unique=True)
     start_date: Mapped[date] = mapped_column(Date)
     end_date: Mapped[date] = mapped_column(Date)
+    prospectus_initialized: Mapped[bool] = mapped_column(
+        Boolean, default=False, server_default=text("false"), nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
 
 
@@ -89,9 +92,15 @@ class Subject(Base):
     __tablename__ = "subject"
     __table_args__ = (
         CheckConstraint("status IN ('active','archived')", name="subject_status"),
-        UniqueConstraint("college_id", "code", name="subject_college_code_unique"),
-        Index("subject_unassigned_code_unique", "code", unique=True,
-              postgresql_where=text("college_id IS NULL")),
+        Index("subject_year_college_code_unique", "school_year_id", "college_id", "code",
+              unique=True,
+              postgresql_where=text("school_year_id IS NOT NULL AND college_id IS NOT NULL")),
+        Index("subject_year_unassigned_code_unique", "school_year_id", "code", unique=True,
+              postgresql_where=text("school_year_id IS NOT NULL AND college_id IS NULL")),
+        Index("subject_master_college_code_unique", "college_id", "code", unique=True,
+              postgresql_where=text("school_year_id IS NULL AND college_id IS NOT NULL")),
+        Index("subject_master_unassigned_code_unique", "code", unique=True,
+              postgresql_where=text("school_year_id IS NULL AND college_id IS NULL")),
     )
     id: Mapped[uuid.UUID] = uid()
     code: Mapped[str] = mapped_column(String(30))
@@ -102,6 +111,8 @@ class Subject(Base):
     prerequisite: Mapped[str] = mapped_column(String(300), default="", server_default="")
     description: Mapped[str] = mapped_column(Text, default="")
     status: Mapped[str] = mapped_column(String(10), default="active")
+    school_year_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("school_year.id"), index=True)
     college_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("college.id"), index=True)
     college: Mapped["College | None"] = relationship(back_populates="subjects")
 

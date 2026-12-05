@@ -585,6 +585,40 @@ def test_direct_prospectus_upload_updates_existing_college_without_preview(db, s
     assert saved is not None and saved.file_id is not None
 
 
+def test_direct_prospectus_upload_can_edit_a_draft_year_without_changing_master(db, stage):
+    admin = stage["admin"]
+    master = admin.post("/api/subjects", {
+        "code": "GE 101", "title": "Current title", "units": "3",
+        "college_id": stage["college"]["id"]}).json()
+    start_year = max(calendar.school_today().year + 3, 2032)
+    year = admin.post("/api/school-years", {
+        "label": f"{start_year}-{start_year + 1}",
+        "start_date": f"{start_year}-08-01", "end_date": f"{start_year + 1}-05-31",
+        "terms": [
+            {"name": "First", "sequence": 1, "start_date": f"{start_year}-08-01",
+             "end_date": f"{start_year}-12-15"},
+            {"name": "Second", "sequence": 2, "start_date": f"{start_year}-12-16",
+             "end_date": f"{start_year + 1}-05-31"},
+        ],
+    }).json()
+
+    response = admin.upload(
+        "/api/prospectus-uploads", "prospectus.docx", docx_bytes(PROSPECTUS),
+        {"operation": "update", "college_id": stage["college"]["id"],
+         "school_year_id": year["id"]})
+
+    assert response.status_code == 201, response.text
+    assert response.json()["created"] == 2
+    assert response.json()["skipped_existing"] == 1
+    assert response.json()["school_year_id"] == year["id"]
+    current = admin.get("/api/subjects").json()
+    draft = admin.get(f"/api/subjects?school_year_id={year['id']}").json()
+    assert len(current) == 1 and current[0]["id"] == master["id"]
+    assert next(subject for subject in draft if subject["code"] == "GE 101")["title"] \
+        == "Current title"
+    assert {subject["code"] for subject in draft} == {"GE 101", "ENT 101", "ENT 102"}
+
+
 def test_direct_prospectus_upload_creates_college_atomically(db, stage):
     response = stage["admin"].upload(
         "/api/prospectus-uploads", "prospectus.docx", docx_bytes(PROSPECTUS),

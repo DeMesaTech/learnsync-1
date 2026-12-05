@@ -10,7 +10,9 @@ export function SchoolYears(){
   const years=useQuery({queryKey:['school-years'],queryFn:()=>api<SchoolYear[]>('/school-years')});
   const [creating,setCreating]=useState(false);
   const [editingTerm,setEditingTerm]=useState<Term|null>(null);
+  const [editingYear,setEditingYear]=useState<SchoolYear|null>(null);
   const [deactivating,setDeactivating]=useState<Term|null>(null);
+  const [activatingTerm,setActivatingTerm]=useState<string|null>(null);
   const [message,setMessage]=useState('');
   const termCount=years.data?.reduce((count,year)=>count+year.terms.length,0)??0;
   const activeTermCount=years.data?.reduce((count,year)=>
@@ -23,6 +25,17 @@ export function SchoolYears(){
       queryClient.invalidateQueries({queryKey:['school-years']});
       return null;
     }catch(e){return errorText(e)}
+  }
+  async function activate(term:Term){
+    setActivatingTerm(term.id);
+    setMessage('');
+    try{
+      await post(`/terms/${term.id}/activate`,{});
+      setMessage(`${term.name} activated.`);
+      queryClient.invalidateQueries({queryKey:['school-years']});
+    }catch(e){
+      setMessage(`Could not activate ${term.name}: ${errorText(e)}`);
+    }finally{setActivatingTerm(null)}
   }
   return <>
     <div className="settings-page-heading">
@@ -54,12 +67,16 @@ export function SchoolYears(){
             </section>:<div className="settings-years">
               {years.data.map(year=>{
                 const activeCount=year.terms.filter(term=>term.status==='active').length;
+                const draftYear=year.terms.length===2&&year.terms.every(term=>term.status==='draft');
                 return <section className="settings-year-card" key={year.id}>
                   <header className="settings-year-header">
                     <span className="settings-year-icon" aria-hidden="true">▦</span>
                     <div className="settings-year-title"><p className="eyebrow">SCHOOL YEAR</p><h3>{year.label}</h3>
                       <p className="muted">{year.start_date} <span aria-hidden="true">→</span> {year.end_date}</p></div>
+                    {draftYear&&<span className="badge draft">Draft year</span>}
                     <span className="settings-year-summary">{activeCount} of {year.terms.length} semesters active</span>
+                    {draftYear&&<button type="button" onClick={()=>setEditingYear(year)}>Edit draft year</button>}
+                    {draftYear&&<Link className="button" to={`/admin/subjects?school_year_id=${encodeURIComponent(year.id)}`}>Edit prospectus</Link>}
                   </header>
                   <div className="settings-terms">{year.terms.map(term=>{
                     const editable=term.status==='draft'||term.status==='scheduled'||term.status==='active';
@@ -76,9 +93,15 @@ export function SchoolYears(){
                       <Link to="/admin/students">Student management</Link>
                       <Link to="/admin/offerings">Faculty Management</Link>
                     </div>
-                    {term.status==='active'&&
+                    {(term.status==='draft'||term.status==='scheduled'||term.status==='active')&&
                       <div className="settings-term-actions">
-                        <button type="button" className="danger" onClick={()=>setDeactivating(term)}>Deactivate semester</button>
+                        {(term.status==='draft'||term.status==='scheduled')&&
+                          <button type="button" className="primary" disabled={activatingTerm===term.id}
+                            onClick={()=>activate(term)}>
+                            {activatingTerm===term.id?'Activating…':'Activate semester'}
+                          </button>}
+                        {term.status==='active'&&
+                          <button type="button" className="danger" onClick={()=>setDeactivating(term)}>Deactivate semester</button>}
                       </div>}
                   </article>;
                   })}</div>
@@ -86,11 +109,12 @@ export function SchoolYears(){
               })}
             </div>}
             <p className="settings-calendar-help"><strong>About semester status</strong>
-              <span>Semesters activate automatically when today's school-local date is within their scheduled dates, and close after their end date. Only one semester can be active at a time.</span></p>
+              <span>New school years and their semesters start as drafts. Edit the year and semester details before activation. Activate a semester when ready; only one can be active at a time. Active semesters close automatically after their end date.</span></p>
           </>}
       </div>
     </div>
     {creating&&<NewYear onClose={()=>setCreating(false)} onDone={()=>{setCreating(false);setMessage('School year created.');queryClient.invalidateQueries({queryKey:['school-years']})}}/>}
+    {editingYear&&<EditYear year={editingYear} onClose={()=>setEditingYear(null)} onDone={()=>{setEditingYear(null);setMessage('Draft school-year information updated.');queryClient.invalidateQueries({queryKey:['school-years']})}}/>}
     {editingTerm&&<EditTerm term={editingTerm} onClose={()=>setEditingTerm(null)} onDone={()=>{setEditingTerm(null);setMessage('Semester information updated.');queryClient.invalidateQueries({queryKey:['school-years']})}}/>}
     {deactivating&&<DeactivateTerm term={deactivating} onClose={()=>setDeactivating(null)}
       onSubmit={password=>deactivate(deactivating,password)}/>}
@@ -115,11 +139,68 @@ function DeactivateTerm({term,onClose,onSubmit}:{term:Term;onClose:()=>void;onSu
 
   return <Dialog title={`Deactivate ${term.name}`} onClose={()=>saving?false:onClose()}>
     <form onSubmit={submit}>
-      <p>This immediately prevents academic changes in the semester. Automatic date-based semester transitions will continue to run.</p>
+      <p>This immediately prevents academic changes in the semester. Administrators activate semesters manually; active semesters close automatically after their end date.</p>
       <label>Administrator password<input type="password" autoComplete="current-password" value={password}
         onChange={event=>setPassword(event.target.value)} required autoFocus/></label>
       {error&&<p role="alert">{error}</p>}
       <div className="actions"><button type="button" onClick={onClose} disabled={saving}>Cancel</button><button className="danger" type="submit" disabled={saving}>{saving?'Deactivating…':'Deactivate semester'}</button></div>
+    </form>
+  </Dialog>;
+}
+
+function EditYear({year,onClose,onDone}:{year:SchoolYear;onClose:()=>void;onDone:()=>void}){
+  const [startYear,setStartYear]=useState(Number(year.label.slice(0,4)));
+  const [terms,setTerms]=useState<TermDraft[]>(()=>year.terms.map(term=>({
+    name:term.name,sequence:term.sequence,start_date:term.start_date,end_date:term.end_date,
+  })));
+  const [error,setError]=useState('');
+  const [saving,setSaving]=useState(false);
+  const patchTerm=(index:number,change:Partial<TermDraft>)=>
+    setTerms(current=>current.map((term,i)=>i===index?{...term,...change}:term));
+
+  async function submit(event:FormEvent<HTMLFormElement>){
+    event.preventDefault();
+    const form=new FormData(event.currentTarget);
+    setSaving(true);
+    setError('');
+    try{
+      await send('PATCH',`/school-years/${year.id}`,{
+        label:`${startYear}-${startYear+1}`,
+        start_date:form.get('start_date'),
+        end_date:form.get('end_date'),
+        terms,
+      });
+      onDone();
+    }catch(e){setError(errorText(e))}
+    finally{setSaving(false)}
+  }
+
+  return <Dialog title={`Edit draft school year ${year.label}`} onClose={()=>saving?false:onClose()}>
+    <form onSubmit={submit}>
+      <label>Starting year<input type="number" min={2000} max={9998} step={1} value={startYear}
+        onChange={event=>setStartYear(Number(event.target.value)||2000)}/></label>
+      <p className="muted">School year: {startYear}–{startYear+1}</p>
+      <div className="grid-2">
+        <label>Starts<input name="start_date" type="date" required defaultValue={year.start_date}/></label>
+        <label>Ends<input name="end_date" type="date" required defaultValue={year.end_date}/></label>
+      </div>
+      {terms.map((term,index)=><fieldset key={term.sequence}>
+        <legend>Semester {term.sequence}</legend>
+        <label>Semester name<input required maxLength={60} value={term.name}
+          onChange={event=>patchTerm(index,{name:event.target.value})}/></label>
+        <div className="grid-2">
+          <label>Starts<input type="date" required value={term.start_date}
+            onChange={event=>patchTerm(index,{start_date:event.target.value})}/></label>
+          <label>Ends<input type="date" required value={term.end_date}
+            onChange={event=>patchTerm(index,{end_date:event.target.value})}/></label>
+        </div>
+      </fieldset>)}
+      <p className="muted">Both semesters must stay within the school-year dates and keep their sequence.</p>
+      {error&&<p role="alert">{error}</p>}
+      <div className="actions">
+        <button type="button" onClick={onClose} disabled={saving}>Cancel</button>
+        <button className="primary" disabled={saving}>{saving?'Saving…':'Save school year'}</button>
+      </div>
     </form>
   </Dialog>;
 }

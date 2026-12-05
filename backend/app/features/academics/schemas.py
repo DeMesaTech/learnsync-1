@@ -51,6 +51,31 @@ class SchoolYearInput(BaseModel):
         return self
 
 
+class SchoolYearUpdate(BaseModel):
+    label: str = Field(pattern=r"^\d{4}-\d{4}$", max_length=30)
+    start_date: date
+    end_date: date
+    terms: list[TermInput] = Field(min_length=2, max_length=2)
+
+    @model_validator(mode="after")
+    def dates(self):
+        start_year, end_year = map(int, self.label.split("-"))
+        if end_year != start_year + 1 or self.start_date.year != start_year \
+                or self.end_date.year != end_year:
+            raise ValueError("The label must match the start and end years of the school-year dates.")
+        if self.end_date <= self.start_date:
+            raise ValueError("The school-year end date must be after its start date.")
+        by_sequence = sorted(self.terms, key=lambda term: term.sequence)
+        if [term.sequence for term in by_sequence] != [1, 2]:
+            raise ValueError("A school year must have semester sequences 1 and 2.")
+        for term in by_sequence:
+            if term.start_date < self.start_date or term.end_date > self.end_date:
+                raise ValueError("Semester dates must fall within the school-year dates.")
+        if by_sequence[0].end_date >= by_sequence[1].start_date:
+            raise ValueError("Semester date ranges cannot overlap and must follow their sequence.")
+        return self
+
+
 class TermUpdate(BaseModel):
     name: str | None = Field(default=None, min_length=1, max_length=60)
     start_date: date | None = None
@@ -87,6 +112,7 @@ class SubjectInput(BaseModel):
     semester: int | None = Field(default=None, ge=1, le=4)
     prerequisite: str = Field(default="", max_length=300)
     description: str = Field(default="", max_length=5000)
+    school_year_id: uuid.UUID | None = None
     college_id: uuid.UUID | None = None
 
 
@@ -97,6 +123,7 @@ class SubjectUpdate(BaseModel):
     semester: int | None = Field(default=None, ge=1, le=4)
     prerequisite: str = Field(default="", max_length=300)
     description: str | None = Field(default=None, max_length=5000)
+    school_year_id: uuid.UUID | None = None
     college_id: uuid.UUID | None = None
     status: Literal["active", "archived"] | None = None
 

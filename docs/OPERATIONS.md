@@ -6,11 +6,13 @@ Use a new backend/.venv; npm manages frontend dependencies. This host's Python l
 
 Run Alembic before starting the API. Never initialize from old learnsync.sql. Bootstrap admin prompts for a password. Seed data is explicitly development-only.
 
-Alembic revision `c91f7a2e4b60` resets every existing semester to `draft`. This is a one-time, forward-only data change; it preserves academic records and closure metadata but removes the active term, so active-term operations remain unavailable until a semester's start date arrives. The API lifespan automatically activates draft or scheduled semesters while today's school-local date is within their configured dates; no administrator scheduling click is needed. Before applying this revision to any non-test database, stop the API and take and verify a database/uploads backup. Do not treat a schema downgrade as restoring the previous statuses.
+Alembic revision `c91f7a2e4b60` resets every existing semester to `draft`. This is a one-time, forward-only data change; it preserves academic records and closure metadata but removes the active term. An administrator must activate a semester through Settings before active-term operations become available. Activation is manual; active terms close automatically after their end date. Before applying this revision to any non-test database, stop the API and take and verify a database/uploads backup. Do not treat a schema downgrade as restoring the previous statuses.
+
+Alembic revision `5b7f0a2e9c41` adds school-year prospectus versions. Existing and new years continue to inherit the current catalog until an administrator edits or uploads to a draft year; that first write creates an isolated snapshot. Apply the migration with the normal stopped-API and verified-backup procedure. Downgrade refuses once any year-specific subjects exist because it would discard curriculum data.
 
 Alembic revision `41c9e0ab7d52` restores teacher-configurable per-question quiz timers. Apply migrations using the normal stopped-API and verified-backup procedure before deployment. It preserves legacy minute limits by converting them to seconds and adds a clock status used to enforce answer, skip, and timeout lockouts. Timer deadlines are server-authoritative and continue across refreshes, disconnects, and tab switches; the legacy `paused_at` column is retained but not used.
 
-The API lifespan reconciles draft and scheduled semesters every 30 seconds using the configured school timezone. Keep at least one API process running for automatic activation on a semester's start date and end-date closure; the scheduler closes an ended first semester before opening a second semester. Administrators cannot activate or reopen semesters manually. Deactivation is available only through the Settings action with administrator-password confirmation, and the server audits it. The database lock and active-term constraint protect concurrent API instances. Check the `learnsync` API log if calendar reconciliation fails.
+The API lifespan reconciles active semesters every 30 seconds using the configured school timezone and closes them after their end date. Draft and scheduled semesters are never activated or closed automatically. Administrators activate draft/scheduled terms manually in Settings; deactivate the current active term with password confirmation before activating another. The server audits both transitions. The database lock and active-term constraint protect concurrent API instances. Check the `learnsync` API log if calendar reconciliation fails.
 
 ## Account name fields and display
 
@@ -49,7 +51,7 @@ The apply command refuses test databases or a mismatched database confirmation a
 
 ## Clearing old prospectus imports and catalog entries
 
-The maintenance command defaults to a read-only preview. It removes only uncommitted prospectus previews; committed import records remain. It deletes catalog subjects that have never been used by an offering and archives referenced subjects, preserving their offering and academic history. It removes a preview's private upload only when no other database record refers to that file. Every applied run is recorded in the audit log.
+The maintenance command defaults to a read-only preview. It removes only uncommitted prospectus previews; committed import records remain. It deletes unused subjects from the current/master catalog and archives referenced master subjects, preserving their offering and academic history. It never removes school-year prospectus snapshots, even when their subjects have not been offered. It removes a preview's private upload only when no other database record refers to that file. Every applied run is recorded in the audit log.
 
 Before applying, stop the API so no concurrent writes are in progress and make a verified database/uploads backup using the backup procedure below. Run from `backend/` in PowerShell:
 

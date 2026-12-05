@@ -1,5 +1,19 @@
 # LearnSync v2 — complete rewrite and implementation handoff
 
+### Current amendment (2026-12-05; typography and academic calendar)
+
+- Restore the app's original 16px body font scale; do not apply a root-level zoom reduction.
+- School-year creation produces a draft year with two draft semesters. Administrators can edit the year label/date range and each semester's name/date range while both semesters are draft, so they can prepare future years in advance.
+- Semester activation is a deliberate administrator action, not date-triggered. A draft or scheduled semester may be activated manually on or before its end date, including before its start date. Only one semester may be active; deactivate the current semester through the password-confirmed Settings action before activating another. The server audits activation.
+- Active semesters still close automatically after their end date. Draft and scheduled semesters do not activate or close automatically when dates pass; an expired draft remains editable but cannot be activated.
+
+### Current amendment (2026-12-05; school-year prospectus versions)
+
+- The unscoped subject catalog is the current/master prospectus. New and existing school-year drafts inherit its latest contents until an administrator first edits or uploads to that draft.
+- On the first draft-specific change, create an independent snapshot of the current prospectus. Subsequent edits and uploads affect only that school year; they never rewrite the current catalog or another year's version. Drafts that have not been independently edited continue to inherit current master changes.
+- Draft prospectuses are editable only while both semesters are drafts. Once forked, that version is fixed for the school year; newly created school years inherit the then-current master, not another year's edits.
+- Subject offerings must resolve to the selected school year's version when one exists. Existing offerings and published academic history retain their original subject references.
+
 ### Current amendment (2026-12-02; manual account name duplicates)
 
 In the admin Add Student and Add Teacher dialogs, reject a new account when an existing account of the same role has the same full name after case-insensitive whitespace normalization of first, middle, last, and suffix components. Matching first and last names with a different middle name are distinct. Keep email and student-number checks; when a full-name match is found, the dialog heading includes the entered full name and the server error identifies it. Do not alter existing accounts.
@@ -12,11 +26,9 @@ Copying a previous subject copies only setup data: its syllabus outline, grading
 
 Faculty may attach one optional supported file to an assessment draft in its editor. The file is versioned with the assessment revision, remains available through the existing private file-download route, and is visible to an enrolled student only when that revision is published, applies to the student's section, and has opened. Replacing or removing a draft attachment does not delete files or alter published history.
 
-### Current amendment (2026-12-02; student imports and semester controls)
+### Amendment (2026-12-02; student imports; semester controls superseded 2026-12-05)
 
 For student imports started from an open section, scope the preview and commit to that section only. Rows naming another section in the same file are excluded; rows with no section are assigned to the open section. Show new rows in the primary preview table, keep existing rows in a collapsible table, and show errors in a separate table. Existing rows are not importable, and do not describe importing them as valid rows. Import dialogs do not display manual-invitation helper text.
-
-Semesters activate automatically when today's school-local date is within their configured date range; no separate scheduling action is required. The system closes semesters after their end date, and closes any missed draft/scheduled semester without activating it late. When the second semester opens, a previous active semester is closed first. An administrator may deactivate an active semester only from its Settings action after confirming their password. Deactivation is enforced by the API and audited; published academic history remains intact.
 
 ## Answer
 
@@ -28,7 +40,7 @@ The user has accepted the requirements baseline and authorized you to implement 
 
 The prior rule allowing administrators to reopen an inactive semester was superseded by the 2026-12-02 amendment above.
 
-### Amendment (2026-11-25; semester controls superseded 2026-12-02)
+### Amendment (2026-11-25; semester controls superseded 2026-12-05)
 
 The semester-control workflow in this amendment is superseded by the 2026-12-02 amendment above. Its prospectus decisions remain current.
 
@@ -66,11 +78,11 @@ Across faculty and student Stream and Classwork pages, place tile icons in a ded
 
 ### Previous amendment (2026-10-17; amended 2026-11-15)
 
-The latest academic-calendar requirements supersede the earlier open/closed workflow below. A school year is labeled from consecutive starting/ending years and is created atomically with exactly two semesters, all in `draft`. Draft permits calendar configuration only; `scheduled`, `inactive`, and `archived` are read-only for normal academic operations; only `active` permits role-authorized academic writes. Scheduling and activation are explicit audited transitions. Only one semester may be active institution-wide; switching requires the current semester to be closed and the next scheduled semester to pass readiness checks. Reopening follows the current date-scoped rule above; it is unavailable outside the scheduled dates, when another semester is active, or for archived semesters. School-year and semester date ranges may not overlap.
+The latest academic-calendar requirements supersede the earlier open/closed workflow below. A school year is labeled from consecutive starting/ending years and is created atomically with exactly two semesters, all in `draft`. While both semesters remain draft, administrators can edit the school-year label and date range and each semester's name and dates. Only `active` permits role-authorized academic writes. Draft or scheduled semesters are activated through an explicit audited administrator action; activation may occur before the configured start date but not after the end date. Only one semester may be active institution-wide, and the current active semester must be deactivated before another is activated. Active semesters close automatically after their end date; draft and scheduled semesters remain draft/scheduled after their dates pass. Closed and archived semesters cannot be reopened.
 
 ### Current amendment (2026-10-18)
 
-By explicit user decision, a one-time Alembic data migration resets every existing academic semester to `draft`, matching the initial state of newly created semesters. This includes currently active, scheduled, inactive, and archived rows. It changes no school-year dates, semester dates, enrollments, offerings, published academic records, or closure/audit metadata. Existing transition actions remain available. The migration is intentionally one-way; rolling back the migration revision does not restore prior semester statuses. Applying it removes the active semester until a semester's start date arrives.
+By explicit user decision, a one-time Alembic data migration resets every existing academic semester to `draft`, matching the initial state of newly created semesters. This includes currently active, scheduled, inactive, and archived rows. It changes no school-year dates, semester dates, enrollments, offerings, published academic records, or closure/audit metadata. Existing transition actions remain available. The migration is intentionally one-way; rolling back the migration revision does not restore prior semester statuses. After applying it, an administrator must manually activate a semester.
 
 **Distinction:** Product decisions explicitly confirmed by the user are identified as **confirmed**. Concrete engineering choices added here are **implementation defaults**. They provide a buildable approach without claiming the user individually approved every package, column, or timeout.
 
@@ -624,9 +636,9 @@ Audit logs must omit passwords, session/reset tokens, provider keys, and unneces
 
 | Table | Key columns and relationships |
 |---|---|
-| `school_year` | `id`, unique label, start/end dates, status |
+| `school_year` | `id`, unique label, start/end dates, `prospectus_initialized` (independent version exists) |
 | `academic_term` | `id`, `school_year_id`, name/sequence, start/end dates, `status`, closure metadata |
-| `subject` | `id`, unique code, title, units, catalog year/semester placement, prerequisite text, description, active/archive status |
+| `subject` | `id`, code unique within master catalog or a school-year version and college, `school_year_id` (null for current/master), title, units, catalog year/semester placement, prerequisite text, description, active/archive status |
 | `prospectus_import` | `id`, source `file_id`, extracted draft JSON, warnings, revision, review/commit metadata |
 | `section` | `id`, `term_id`, name, year level; unique name within term |
 | `section_member` | `id`, `section_id`, student account, status; unique student/section association |
@@ -1660,7 +1672,7 @@ Acceptance:
 - Student import.
 - Teacher-owned offerings.
 - Regular and irregular enrollment.
-- Date-based semester transitions, password-confirmed deactivation, and new-year setup.
+- Manual semester activation, password-confirmed deactivation, and draft new-year setup.
 
 Acceptance:
 

@@ -98,6 +98,66 @@ def create_school_year(db, actor, data):
     return year
 
 
+def update_school_year(db, actor, school_year_id, data):
+    db.execute(text("SELECT pg_advisory_xact_lock(740292107)"))
+    year = db.scalar(select(SchoolYear).where(
+        SchoolYear.id == school_year_id).with_for_update())
+    if not year:
+        fail(404, "not_found", "School year not found.")
+    terms = db.scalars(select(AcademicTerm).where(
+        AcademicTerm.school_year_id == year.id).order_by(
+            AcademicTerm.sequence).with_for_update()).all()
+    if len(terms) != 2 or any(term.status != "draft" for term in terms):
+        fail(409, "school_year_not_draft",
+             "School-year details can only be changed before either semester is scheduled or activated.")
+    overlapping_year = db.scalar(select(SchoolYear.id).where(
+        SchoolYear.id != year.id,
+        SchoolYear.start_date <= data.end_date,
+        SchoolYear.end_date >= data.start_date))
+    if overlapping_year:
+        fail(409, "school_year_dates_overlap",
+             "These dates overlap an existing school year.")
+    for item in data.terms:
+        overlapping_term = db.scalar(select(AcademicTerm.id).where(
+            AcademicTerm.school_year_id != year.id,
+            AcademicTerm.start_date <= item.end_date,
+            AcademicTerm.end_date >= item.start_date))
+        if overlapping_term:
+            fail(409, "academic_term_dates_overlap",
+                 "A semester cannot overlap another semester.")
+
+    year.label = data.label
+    year.start_date = data.start_date
+    year.end_date = data.end_date
+    terms_by_sequence = {term.sequence: term for term in terms}
+    for item in data.terms:
+        term = terms_by_sequence[item.sequence]
+        term.name = item.name
+        term.start_date = item.start_date
+        term.end_date = item.end_date
+    audit(db, actor, "school_year.updated", "school_year", year.id,
+          {"label": year.label, "start_date": year.start_date.isoformat(),
+           "end_date": year.end_date.isoformat(),
+           "terms": [{"name": term.name, "sequence": term.sequence,
+                      "start_date": term.start_date.isoformat(),
+                      "end_date": term.end_date.isoformat()} for term in terms]})
+    try:
+        db.commit()
+    except IntegrityError as error:
+        db.rollback()
+        constraint = getattr(getattr(error.orig, "diag", None), "constraint_name", None)
+        if constraint == "school_year_label_key":
+            fail(409, "school_year_exists", "A school year with this label already exists.")
+        if constraint == "school_year_dates_no_overlap":
+            fail(409, "school_year_dates_overlap",
+                 "These dates overlap an existing school year.")
+        if constraint == "academic_term_dates_no_overlap":
+            fail(409, "academic_term_dates_overlap",
+                 "A semester cannot overlap another semester.")
+        raise
+    return year
+
+
 def copy_structure(db, actor, source, target, offerings):
     """Copy sections (without students) and optionally offerings (without enrollments)."""
     if source.id == target.id:
@@ -112,14 +172,15 @@ def copy_structure(db, actor, source, target, offerings):
     if offerings:
         for offering in db.scalars(select(Offering).where(Offering.term_id == source.id,
                                                           Offering.status == "active")):
-            new = Offering(subject_id=offering.subject_id, term_id=target.id,
+            subject = subject_for_term(db, target, offering.subject_id)
+            new = Offering(subject_id=subject.id, term_id=target.id,
                            faculty_id=offering.faculty_id)
             db.add(new)
             db.flush()
             for link in db.scalars(select(OfferingSection)
                                    .where(OfferingSection.offering_id == offering.id)):
                 db.add(OfferingSection(offering_id=new.id, section_id=mapping[link.section_id],
-                                       subject_id=new.subject_id))
+                                       subject_id=subject.id))
     audit(db, actor, "term.structure_copied", "term", target.id,
           {"source_term_id": str(source.id), "offerings": offerings})
 
@@ -186,37 +247,42 @@ def reconcile_term_statuses(db, current_date=None):
             audit(db, None, "term.auto_closed", "term", term.id,
                   {"end_date": term.end_date.isoformat()}, actor_label="system")
             changed = True
-        elif term.status in {"draft", "scheduled"} and term.end_date < today:
-            term.status, term.closed_at, term.closed_by = "inactive", now(), None
-            audit(db, None, "term.auto_closed", "term", term.id,
-                  {"end_date": term.end_date.isoformat(), "never_activated": True},
-                  actor_label="system")
-            changed = True
-
-    active = next((term for term in terms if term.status == "active"), None)
-    if active is None:
-        for term in terms:
-            if term.status not in {"draft", "scheduled"} \
-                    or not calendar.is_within_schedule(term, today):
-                continue
-            year = db.get(SchoolYear, term.school_year_id)
-            if (not year or term.start_date < year.start_date or term.end_date > year.end_date
-                    or term.end_date <= term.start_date):
-                continue
-            previous = next((candidate for candidate in reversed(terms)
-                             if candidate.id != term.id
-                             and candidate.end_date < term.start_date), None)
-            if previous and previous.status in {"active", "scheduled"}:
-                continue
-            term.status = "active"
-            audit(db, None, "term.auto_activated", "term", term.id,
-                  {"start_date": term.start_date.isoformat()}, actor_label="system")
-            changed = True
-            break
-
     if changed:
         db.commit()
     return changed
+
+
+def activate_term(db, actor, term_id):
+    db.execute(text("SELECT pg_advisory_xact_lock(740292107)"))
+    term = db.scalar(select(AcademicTerm).where(
+        AcademicTerm.id == term_id).with_for_update())
+    if not term:
+        fail(404, "not_found", "Term not found.")
+    if term.status not in {"draft", "scheduled"}:
+        fail(409, "term_not_activatable",
+             "Only a draft or scheduled semester can be activated.")
+    if term.end_date < calendar.school_today():
+        fail(409, "term_expired", "An ended semester cannot be activated.")
+    year = get_or_404(db, SchoolYear, term.school_year_id, "School year")
+    if term.start_date < year.start_date or term.end_date > year.end_date \
+            or term.end_date <= term.start_date:
+        fail(422, "term_dates_invalid",
+             "The semester dates must be valid and contained within its school year.")
+    if db.scalar(select(AcademicTerm.id).where(AcademicTerm.status == "active")):
+        fail(409, "active_term_exists",
+             "Deactivate the currently active semester before activating another.")
+    term.status, term.closed_at, term.closed_by = "active", None, None
+    audit(db, actor, "term.activated", "term", term.id)
+    try:
+        db.commit()
+    except IntegrityError as error:
+        db.rollback()
+        constraint = getattr(getattr(error.orig, "diag", None), "constraint_name", None)
+        if constraint == "one_active_academic_term":
+            fail(409, "active_term_exists",
+                 "Deactivate the currently active semester before activating another.")
+        raise
+    return term
 
 
 def schedule_term(db, actor, term_id):
@@ -226,11 +292,11 @@ def schedule_term(db, actor, term_id):
     term.status = "scheduled"
     audit(db, actor, "term.scheduled", "term", term.id)
     db.commit()
-    reconcile_term_statuses(db)
     return term
 
 
 def close_term(db, actor, term_id):
+    db.execute(text("SELECT pg_advisory_xact_lock(740292107)"))
     term = db.scalar(select(AcademicTerm).where(
         AcademicTerm.id == term_id).with_for_update())
     if not term:
@@ -244,6 +310,60 @@ def close_term(db, actor, term_id):
 
 
 # ---------- college catalog ----------
+
+def editable_prospectus_year(db, school_year_id):
+    year = db.scalar(select(SchoolYear).where(
+        SchoolYear.id == school_year_id).with_for_update())
+    if not year:
+        fail(404, "not_found", "School year not found.")
+    terms = db.scalars(select(AcademicTerm).where(
+        AcademicTerm.school_year_id == year.id).order_by(
+            AcademicTerm.sequence).with_for_update()).all()
+    if len(terms) != 2 or any(term.status != "draft" for term in terms):
+        fail(409, "prospectus_year_locked",
+             "A school-year prospectus can only be edited while both semesters are drafts.")
+    return year
+
+
+def ensure_prospectus_version(db, year):
+    if year.prospectus_initialized:
+        return
+    subjects = db.scalars(select(Subject).where(
+        Subject.school_year_id.is_(None)).order_by(Subject.id).with_for_update()).all()
+    for subject in subjects:
+        db.add(Subject(
+            code=subject.code, title=subject.title, units=subject.units,
+            year_level=subject.year_level, semester=subject.semester,
+            prerequisite=subject.prerequisite, description=subject.description,
+            status=subject.status, college_id=subject.college_id,
+            school_year_id=year.id))
+    year.prospectus_initialized = True
+    db.flush()
+
+
+def subject_for_term(db, term, subject_id):
+    subject = get_or_404(db, Subject, subject_id, "Subject")
+    year = get_or_404(db, SchoolYear, term.school_year_id, "School year")
+    if year.prospectus_initialized:
+        if subject.school_year_id == year.id:
+            return subject
+        subject = db.scalar(select(Subject).where(
+            Subject.school_year_id == year.id,
+            Subject.code == subject.code,
+            Subject.college_id == subject.college_id))
+        if not subject:
+            fail(422, "subject_version_missing",
+                 "This subject is not present in the selected school's prospectus version.")
+        return subject
+    if subject.school_year_id is not None:
+        subject = db.scalar(select(Subject).where(
+            Subject.school_year_id.is_(None),
+            Subject.code == subject.code,
+            Subject.college_id == subject.college_id))
+        if not subject:
+            fail(422, "subject_version_missing",
+                 "This subject is not present in the current prospectus.")
+    return subject
 
 def prepare_college(db, actor, data):
     code = data.code.strip().upper()
@@ -293,10 +413,15 @@ def delete_college(db, actor, college_id):
 
 def create_subject(db, actor, data):
     code = data.code.strip().upper()
+    year = None
+    if data.school_year_id is not None:
+        year = editable_prospectus_year(db, data.school_year_id)
+        ensure_prospectus_version(db, year)
     if data.college_id is not None and not db.get(College, data.college_id):
         fail(404, "college_not_found", "College not found.")
     if db.scalar(select(Subject.id).where(
-            Subject.code == code, Subject.college_id == data.college_id)):
+            Subject.code == code, Subject.college_id == data.college_id,
+            Subject.school_year_id == data.school_year_id)):
         fail(409, "subject_exists", "A subject with this code already exists in this college.")
     subject = Subject(**{**data.model_dump(), "code": code,
                          "prerequisite": data.prerequisite.strip()})
@@ -310,12 +435,28 @@ def create_subject(db, actor, data):
 def update_subject(db, actor, subject_id, data):
     subject = get_or_404(db, Subject, subject_id, "Subject")
     changes = data.model_dump(exclude_unset=True)
+    requested_year_id = changes.pop("school_year_id", subject.school_year_id)
+    if requested_year_id is not None:
+        year = editable_prospectus_year(db, requested_year_id)
+        ensure_prospectus_version(db, year)
+        if subject.school_year_id != requested_year_id:
+            subject = db.scalar(select(Subject).where(
+                Subject.school_year_id == requested_year_id,
+                Subject.code == subject.code,
+                Subject.college_id == subject.college_id))
+            if not subject:
+                fail(404, "subject_not_found",
+                     "This subject is not present in the selected prospectus version.")
+    elif subject.school_year_id is not None:
+        fail(422, "subject_year_required",
+             "Choose the school-year prospectus this subject belongs to.")
     if data.college_id is not None and not db.get(College, data.college_id):
         fail(404, "college_not_found", "College not found.")
     college_id = changes.get("college_id", subject.college_id)
     if db.scalar(select(Subject.id).where(
             Subject.code == subject.code,
             Subject.college_id == college_id,
+            Subject.school_year_id == subject.school_year_id,
             Subject.id != subject.id)):
         fail(409, "subject_exists", "A subject with this code already exists in this college.")
     if changes.get("prerequisite") is not None:
@@ -625,7 +766,7 @@ def check_section_availability(db, subject_id, section_ids, exclude_offering_id=
 
 def add_offering(db, actor, term, faculty_id, subject_id, section_ids, override_reason):
     """Create one offering inside the caller's transaction (the caller commits)."""
-    subject = get_or_404(db, Subject, subject_id, "Subject")
+    subject = subject_for_term(db, term, subject_id)
     if subject.status != "active":
         fail(422, "subject_archived", "Archived subjects cannot be offered.")
     section_ids = list(dict.fromkeys(section_ids))

@@ -1,5 +1,19 @@
 # Acceptance status
 
+### 2026-12-05 (School-year prospectus versions)
+- The Prospectus page can switch between the current catalog and draft school-year versions; Settings links directly to each editable draft. Unedited drafts continue to inherit master-catalog changes. The first draft-specific edit or upload snapshots the current catalog, after which that version is isolated and locked once either semester leaves draft status.
+- Subject reads, edits, imports, offering creation, and copied offerings now resolve against the selected school-year version. Existing offerings retain their original subject references. Catalog cleanup skips year-specific snapshots.
+- Added Alembic revision `5b7f0a2e9c41`. Backend tests exercise migration upgrade, inheritance/fork behavior, version isolation, term locking, import scope, offering resolution/copying, and snapshot cleanup preservation.
+- Backend academic/import/cleanup tests: `92 passed, 3 deselected`; the three deselected tests fail independently of this change in the unfiltered run (two expect superseded title-case display names; one calls `make_account` with unsupported `student_number`). The unfiltered run reported 91 passed and those same 3 failures.
+- Backend Ruff, targeted frontend ESLint, frontend production build/type-check, and `git diff --check` passed. The existing Vite large-chunk advisory remains. Browser E2E was not run.
+
+### 2026-12-05 (Original font scale and manual semester activation)
+- Removed the root-level `zoom: .9` so the app returns to its original 16px body font size.
+- School-year creation continues to produce a draft year with two draft semesters. Administrators can now edit the year label/date range and both semester names/date ranges atomically while both semesters are draft.
+- Added an audited manual activation action for draft/scheduled semesters. Activation is allowed before the start date but not after the end date, requires no other active semester, and is no longer triggered by date reconciliation. Active semesters still auto-close after their end date; unactivated drafts remain draft.
+- `backend/tests/test_academics.py tests/test_main.py`: 56 passed. Backend Ruff passed.
+- Frontend production build/type-check and targeted ESLint passed; `git diff --check` passed. The existing Vite large-chunk advisory remains.
+
 ### 2026-12-02 (Student and teacher full-name duplicate checks)
 - Manual Add Student and Add Teacher requests now reject same-role accounts with matching full name components, case-insensitively and after whitespace normalization. Existing email/student-number checks remain, and the duplicate response includes the submitted full name in both the error message and dialog heading.
 - Added backend tests for duplicate names, middle-name distinctions, role scoping, and ensuring a rejected student is not created. Extended the disposable E2E assertions for both dialog headings.

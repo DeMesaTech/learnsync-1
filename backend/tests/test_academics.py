@@ -152,6 +152,111 @@ def test_school_year_creation_creates_two_draft_semesters(actors):
     assert [term["status"] for term in year["terms"]] == ["draft", "draft"]
 
 
+def test_draft_prospectuses_inherit_live_master_then_edit_independently(actors):
+    admin = Api("admin@example.com")
+    master = admin.post("/api/subjects", {
+        "code": "BASE 101", "title": "Current title", "units": "3"}).json()
+    first = admin.post("/api/school-years", school_year_body()).json()
+
+    inherited = admin.get(f"/api/subjects?school_year_id={first['id']}").json()
+    assert [(subject["id"], subject["title"]) for subject in inherited] == [
+        (master["id"], "Current title")]
+    assert first["prospectus_initialized"] is False
+
+    changed = admin.patch(f"/api/subjects/{master['id']}", {
+        "title": "Next-year title", "school_year_id": first["id"]})
+    assert changed.status_code == 200, changed.text
+    assert changed.json()["id"] != master["id"]
+    assert changed.json()["school_year_id"] == first["id"]
+
+    second_body = school_year_body("2034-2035", "2034-08-01", "2035-05-31")
+    second_body["terms"][0].update(start_date="2034-08-01", end_date="2034-12-15")
+    second_body["terms"][1].update(start_date="2034-12-16", end_date="2035-05-31")
+    second = admin.post("/api/school-years", second_body).json()
+    assert admin.patch(f"/api/subjects/{master['id']}", {
+        "title": "Latest current title"}).status_code == 200
+
+    current = admin.get("/api/subjects").json()
+    inherited_second = admin.get(f"/api/subjects?school_year_id={second['id']}").json()
+    isolated_first = admin.get(f"/api/subjects?school_year_id={first['id']}").json()
+    assert current[0]["title"] == "Latest current title"
+    assert inherited_second[0]["id"] == master["id"]
+    assert inherited_second[0]["title"] == "Latest current title"
+    assert isolated_first[0]["title"] == "Next-year title"
+    assert next(year for year in admin.get("/api/school-years").json()
+                if year["id"] == first["id"])["prospectus_initialized"] is True
+
+
+def test_offerings_use_the_selected_year_subject_version(actors, db):
+    admin = Api("admin@example.com")
+    faculty = actors[1]
+    master = admin.post("/api/subjects", {
+        "code": "BASE 201", "title": "Master subject", "units": "3",
+        "year_level": 1, "semester": 1}).json()
+    body = school_year_body("2040-2041", "2040-08-01", "2041-05-31")
+    body["terms"][0].update(start_date="2040-08-01", end_date="2040-12-15")
+    body["terms"][1].update(start_date="2040-12-16", end_date="2041-05-31")
+    year = admin.post("/api/school-years", body).json()
+    version = admin.patch(f"/api/subjects/{master['id']}", {
+        "title": "Year subject", "school_year_id": year["id"]}).json()
+    term = year["terms"][0]
+    assert admin.post(f"/api/terms/{term['id']}/activate").status_code == 200
+    section = admin.post(f"/api/terms/{term['id']}/sections", {
+        "name": "1A", "year_level": 1}).json()
+
+    offering = admin.post(f"/api/terms/{term['id']}/offerings", {
+        "subject_id": master["id"], "faculty_id": str(faculty.id),
+        "section_ids": [section["id"]]})
+
+    assert offering.status_code == 201, offering.text
+    assert offering.json()["subject"]["id"] == version["id"]
+    assert offering.json()["subject"]["title"] == "Year subject"
+    locked = admin.patch(f"/api/subjects/{version['id']}", {
+        "title": "Too late", "school_year_id": year["id"]})
+    assert locked.status_code == 409
+    assert locked.json()["error"]["code"] == "prospectus_year_locked"
+
+    inherited_body = school_year_body("2042-2043", "2042-08-01", "2043-05-31")
+    inherited_body["terms"][0].update(start_date="2042-08-01", end_date="2042-12-15")
+    inherited_body["terms"][1].update(start_date="2042-12-16", end_date="2043-05-31")
+    inherited_year = admin.post("/api/school-years", inherited_body).json()
+    commands.close_term(db, actors[0], uuid.UUID(term["id"]))
+    inherited_term = inherited_year["terms"][0]
+    assert admin.post(f"/api/terms/{inherited_term['id']}/activate").status_code == 200
+    copied = admin.post(
+        f"/api/terms/{inherited_term['id']}/copy-structure"
+        f"?source_term_id={term['id']}&offerings=true")
+    assert copied.status_code == 204, copied.text
+    inherited_offering = admin.get(
+        f"/api/terms/{inherited_term['id']}/offerings").json()[0]
+    assert inherited_offering["subject"]["id"] == master["id"]
+    assert inherited_offering["subject"]["title"] == "Master subject"
+    assert inherited_year["prospectus_initialized"] is False
+
+
+def test_copying_offerings_resolves_subjects_to_target_year_version(db, actors, world):
+    admin = world["admin"]
+    target_body = school_year_body("2090-2091", "2090-08-01", "2091-05-31")
+    target_body["terms"][0].update(start_date="2090-08-01", end_date="2090-12-15")
+    target_body["terms"][1].update(start_date="2090-12-16", end_date="2091-05-31")
+    target = admin.post("/api/school-years", target_body).json()
+    version = admin.patch(f"/api/subjects/{world['subject']['id']}", {
+        "title": "Target-year subject", "school_year_id": target["id"]}).json()
+    commands.close_term(db, actors[0], uuid.UUID(world["term"]["id"]))
+    target_term = target["terms"][0]
+    assert admin.post(f"/api/terms/{target_term['id']}/activate").status_code == 200
+
+    copied = admin.post(
+        f"/api/terms/{target_term['id']}/copy-structure"
+        f"?source_term_id={world['term']['id']}&offerings=true")
+
+    assert copied.status_code == 204, copied.text
+    offerings = admin.get(f"/api/terms/{target_term['id']}/offerings").json()
+    assert len(offerings) == 1
+    assert offerings[0]["subject"]["id"] == version["id"]
+    assert offerings[0]["subject"]["id"] != world["subject"]["id"]
+
+
 def test_school_year_creation_allows_days_between_semesters(actors):
     admin = Api("admin@example.com")
     body = school_year_body()
@@ -166,19 +271,21 @@ def test_school_year_creation_allows_days_between_semesters(actors):
     assert terms[1]["start_date"] == "2033-01-10"
 
 
-def test_scheduled_semesters_auto_activate_and_close_on_calendar_dates(db, actors):
+def test_semesters_activate_manually_and_active_semesters_close_after_their_end_date(db, actors):
     admin = Api("admin@example.com")
     year = admin.post("/api/school-years", school_year_body()).json()
     first, second = year["terms"]
-    assert admin.post(f"/api/terms/{first['id']}/schedule").status_code == 200
-    assert admin.post(f"/api/terms/{second['id']}/schedule").status_code == 200
 
-    assert commands.reconcile_term_statuses(db, date(2032, 8, 1)) is True
+    assert commands.reconcile_term_statuses(db, date(2032, 8, 1)) is False
+    db.rollback()
     db.expire_all()
     first_term = db.get(AcademicTerm, uuid.UUID(first["id"]))
-    assert first_term.status == "active"
+    assert first_term.status == "draft"
+    assert admin.post(f"/api/terms/{first['id']}/activate").json()["status"] == "active"
+    db.expire_all()
     assert commands.reconcile_term_statuses(db, date(2032, 12, 15)) is False
     assert commands.reconcile_term_statuses(db, date(2032, 12, 16)) is True
+    assert admin.post(f"/api/terms/{second['id']}/activate").json()["status"] == "active"
     db.expire_all()
 
     first_term = db.get(AcademicTerm, uuid.UUID(first["id"]))
@@ -187,57 +294,92 @@ def test_scheduled_semesters_auto_activate_and_close_on_calendar_dates(db, actor
     assert first_term.closed_by is None
     assert second_term.status == "active"
     events = db.scalars(select(AuditEvent).where(
-        AuditEvent.action.in_(("term.auto_activated", "term.auto_closed")))).all()
-    assert sum(event.action == "term.auto_activated" for event in events) == 2
+        AuditEvent.action.in_(("term.activated", "term.auto_closed")))).all()
+    activated_events = [event for event in events if event.action == "term.activated"]
+    closed_events = [event for event in events if event.action == "term.auto_closed"]
+    assert len(activated_events) == 2 and all(event.actor_id is not None for event in activated_events)
     assert sum(event.action == "term.auto_closed" for event in events) == 1
-    assert {event.actor_label for event in events} == {"system"}
+    assert closed_events[0].actor_label == "system"
 
 
-def test_draft_semester_auto_activates_from_dates_without_scheduling(db, actors):
+def test_draft_semester_remains_draft_on_its_start_date(db, actors):
     admin = Api("admin@example.com")
     year = admin.post("/api/school-years", school_year_body()).json()
     first = year["terms"][0]
     assert first["status"] == "draft"
 
     assert commands.reconcile_term_statuses(db, date(2032, 7, 31)) is False
-    assert commands.reconcile_term_statuses(db, date(2032, 8, 1)) is True
+    assert commands.reconcile_term_statuses(db, date(2032, 8, 1)) is False
     db.expire_all()
-    activated = db.get(AcademicTerm, uuid.UUID(first["id"]))
-    assert activated.status == "active"
-    event = db.scalar(select(AuditEvent).where(
-        AuditEvent.action == "term.auto_activated",
-        AuditEvent.entity_id == first["id"]))
-    assert event is not None and event.actor_label == "system"
+    assert db.get(AcademicTerm, uuid.UUID(first["id"])).status == "draft"
 
 
-def test_missed_scheduled_semester_is_closed_without_late_activation(db, actors):
-    admin = Api("admin@example.com")
-    term = admin.post("/api/school-years", school_year_body()).json()["terms"][0]
-    assert admin.post(f"/api/terms/{term['id']}/schedule").status_code == 200
-
-    assert commands.reconcile_term_statuses(db, date(2032, 12, 16)) is True
-    db.expire_all()
-    skipped = db.get(AcademicTerm, uuid.UUID(term["id"]))
-    assert skipped.status == "inactive" and skipped.closed_at is not None
-    event = db.scalar(select(AuditEvent).where(
-        AuditEvent.action == "term.auto_closed", AuditEvent.entity_id == term["id"]))
-    assert event.actor_label == "system"
-    assert event.details["never_activated"] is True
-
-
-def test_missed_draft_semester_closes_without_late_activation(db, actors):
+def test_expired_draft_semester_stays_draft_and_cannot_be_activated(db, actors, monkeypatch):
+    monkeypatch.setattr(calendar, "school_today", lambda: date(2032, 12, 16))
     admin = Api("admin@example.com")
     term = admin.post("/api/school-years", school_year_body()).json()["terms"][0]
 
-    assert commands.reconcile_term_statuses(db, date(2032, 12, 16)) is True
+    assert commands.reconcile_term_statuses(db, date(2032, 12, 16)) is False
+    db.rollback()
+    response = admin.post(f"/api/terms/{term['id']}/activate")
+
+    assert response.status_code == 409
+    assert response.json()["error"]["code"] == "term_expired"
     db.expire_all()
-    missed = db.get(AcademicTerm, uuid.UUID(term["id"]))
-    assert missed.status == "inactive" and missed.closed_at is not None
-    event = db.scalar(select(AuditEvent).where(
-        AuditEvent.action == "term.auto_closed",
-        AuditEvent.entity_id == term["id"]))
-    assert event.actor_label == "system"
-    assert event.details["never_activated"] is True
+    assert db.get(AcademicTerm, uuid.UUID(term["id"])).status == "draft"
+
+
+def test_manual_activation_requires_the_previous_semester_to_be_deactivated(db, actors):
+    admin = Api("admin@example.com")
+    first, second = admin.post("/api/school-years", school_year_body()).json()["terms"]
+
+    assert admin.post(f"/api/terms/{first['id']}/activate").status_code == 200
+    blocked = admin.post(f"/api/terms/{second['id']}/activate")
+    assert blocked.status_code == 409
+    assert blocked.json()["error"]["code"] == "active_term_exists"
+    assert admin.post(f"/api/terms/{first['id']}/close",
+                      {"password": "a-test-password-2026"}).status_code == 200
+    assert admin.post(f"/api/terms/{second['id']}/activate").json()["status"] == "active"
+
+
+def test_school_year_details_can_be_edited_while_both_semesters_are_draft(actors):
+    admin = Api("admin@example.com")
+    year = admin.post("/api/school-years", school_year_body()).json()
+
+    updated = admin.patch(f"/api/school-years/{year['id']}", {
+        "label": "2033-2034", "start_date": "2033-06-01", "end_date": "2034-04-30",
+        "terms": [
+            {"name": "First Semester", "sequence": 1, "start_date": "2033-06-01",
+             "end_date": "2033-10-31"},
+            {"name": "Second Semester", "sequence": 2, "start_date": "2033-11-01",
+             "end_date": "2034-04-30"},
+        ],
+    })
+
+    assert updated.status_code == 200, updated.text
+    assert updated.json()["label"] == "2033-2034"
+    assert (updated.json()["start_date"], updated.json()["end_date"]) == (
+        "2033-06-01", "2034-04-30")
+    assert [(term["name"], term["start_date"], term["end_date"])
+            for term in updated.json()["terms"]] == [
+        ("First Semester", "2033-06-01", "2033-10-31"),
+        ("Second Semester", "2033-11-01", "2034-04-30"),
+    ]
+    assert [term["status"] for term in updated.json()["terms"]] == ["draft", "draft"]
+
+
+def test_school_year_details_become_read_only_after_scheduling_a_semester(actors):
+    admin = Api("admin@example.com")
+    year = admin.post("/api/school-years", school_year_body()).json()
+    assert admin.post(f"/api/terms/{year['terms'][0]['id']}/schedule").status_code == 200
+
+    response = admin.patch(f"/api/school-years/{year['id']}", {
+        "label": "2032-2033", "start_date": "2032-07-01", "end_date": "2033-06-30",
+        "terms": year["terms"],
+    })
+
+    assert response.status_code == 409
+    assert response.json()["error"]["code"] == "school_year_not_draft"
 
 
 def test_school_year_creation_rejects_duplicate_label(actors):
@@ -871,7 +1013,7 @@ def test_new_year_copies_structure_and_keeps_history(db, world):
     assert new_term["status"] == "draft"
     assert admin.get(f"/api/terms/{new_term['id']}/sections").json() == []
     assert admin.post(f"/api/terms/{new_term['id']}/schedule").status_code == 200
-    assert commands.reconcile_term_statuses(db, date(new_start_year, 6, 1)) is True
+    assert admin.post(f"/api/terms/{new_term['id']}/activate").status_code == 200
     copied = admin.post(f"/api/terms/{new_term['id']}/copy-structure"
                         f"?source_term_id={world['term']['id']}&offerings=true")
     assert copied.status_code == 204, copied.text
@@ -912,7 +1054,7 @@ def test_copy_without_offerings_brings_sections_only(db, world):
                    "end_date": f"{new_end_year}-04-30"}]}).json()
     new_term = year["terms"][0]["id"]
     assert admin.post(f"/api/terms/{new_term}/schedule").status_code == 200
-    assert commands.reconcile_term_statuses(db, date(new_start_year, 6, 1)) is True
+    assert admin.post(f"/api/terms/{new_term}/activate").status_code == 200
     copied = admin.post(f"/api/terms/{new_term}/copy-structure"
                         f"?source_term_id={world['term']['id']}")
     assert copied.status_code == 204, copied.text
@@ -920,23 +1062,20 @@ def test_copy_without_offerings_brings_sections_only(db, world):
     assert len(admin.get(f"/api/terms/{new_term}/sections").json()) == 2
 
 
-def test_semester_activation_is_date_managed_and_closes_previous_term(db, actors):
+def test_scheduled_semesters_can_be_activated_manually(db, actors):
     admin = Api("admin@example.com")
     year = admin.post("/api/school-years", school_year_body()).json()
     first, second = year["terms"]
     assert admin.post(f"/api/terms/{first['id']}/schedule").status_code == 200
     assert admin.post(f"/api/terms/{second['id']}/schedule").status_code == 200
-    denied = admin.post(f"/api/terms/{first['id']}/activate")
-    assert denied.status_code == 409
-    assert denied.json()["error"]["code"] == "term_auto_managed"
-
-    assert commands.reconcile_term_statuses(db, date(2032, 8, 1)) is True
+    assert admin.post(f"/api/terms/{first['id']}/activate").json()["status"] == "active"
     assert admin.post(f"/api/terms/{first['id']}/close").json()["status"] == "inactive"
-    assert commands.reconcile_term_statuses(db, date(2032, 12, 16)) is True
+    assert admin.post(f"/api/terms/{second['id']}/activate").json()["status"] == "active"
+    assert commands.reconcile_term_statuses(db, date(2032, 12, 16)) is False
     statuses = admin.get("/api/school-years").json()[0]["terms"]
     assert [term["status"] for term in statuses] == ["inactive", "active"]
     actions = {row["action"] for row in admin.get("/api/audit").json()}
-    assert {"term.scheduled", "term.auto_activated", "term.closed"}.issubset(actions)
+    assert {"term.scheduled", "term.activated", "term.closed"}.issubset(actions)
 
 
 def test_scheduled_terms_allow_calendar_edits_but_active_edits_preserve_today(db, actors, monkeypatch):
@@ -953,10 +1092,9 @@ def test_scheduled_terms_allow_calendar_edits_but_active_edits_preserve_today(db
     assert update.status_code == 200
     assert update.json()["name"] == "Changed"
     assert update.json()["end_date"] == "2032-12-14"
-    denied = admin.post(f"/api/terms/{term['id']}/activate")
-    assert denied.status_code == 409
-    assert denied.json()["error"]["code"] == "term_auto_managed"
-    assert commands.reconcile_term_statuses(db, date(2032, 8, 1)) is True
+    monkeypatch.setattr(commands.calendar, "school_today", lambda: date(2032, 8, 1))
+    activated = admin.post(f"/api/terms/{term['id']}/activate")
+    assert activated.status_code == 200
     monkeypatch.setattr(commands.calendar, "school_today", lambda: date(2032, 12, 10))
     active_update = admin.patch(f"/api/terms/{term['id']}",
                                 {"name": "Changed again", "end_date": "2032-12-13"})
@@ -987,8 +1125,7 @@ def test_database_prevents_overlapping_years_and_multiple_active_terms(db, actor
         db.flush()
     db.rollback()
 
-    assert admin.post(f"/api/terms/{first['id']}/schedule").status_code == 200
-    assert commands.reconcile_term_statuses(db, date(2032, 8, 1)) is True
+    assert admin.post(f"/api/terms/{first['id']}/activate").status_code == 200
     second_term = db.scalar(select(AcademicTerm).where(AcademicTerm.id == uuid.UUID(second["id"])))
     second_term.status = "active"
     with pytest.raises(IntegrityError):

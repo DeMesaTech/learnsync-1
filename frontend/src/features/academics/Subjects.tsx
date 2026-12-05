@@ -4,7 +4,7 @@ import { useQuery } from '@tanstack/react-query';
 import { api, post, send, upload, errorText } from '../../app/api';
 import { queryClient } from '../../app/providers';
 import { Dialog } from '../../components/Dialog';
-import { yearLabel, type College, type ProspectusUploadResult, type Subject } from './types';
+import { yearLabel, type College, type ProspectusUploadResult, type SchoolYear, type Subject } from './types';
 
 const semesterLabel = (n: number | null) => n ? `${['1st', '2nd', '3rd', '4th', '5th', '6th'][n - 1] ?? `${n}th`} semester` : 'No semester';
 
@@ -16,17 +16,38 @@ export function Subjects() {
   const [uploadConfirmation, setUploadConfirmation] = useState(uploadedResult);
   const [archived, setArchived] = useState(false);
   const [collegeFilter, setCollegeFilter] = useState<string>(() => searchParams.get('college_id') ?? 'all');
+  const schoolYearId = searchParams.get('school_year_id') ?? '';
   const [editing, setEditing] = useState<Subject | 'new' | null>(null);
   const [newPlacement, setNewPlacement] = useState<{year:number|null;semester:number|null;collegeId:string}>({year:null,semester:null,collegeId:''});
   const [collegeHint, setCollegeHint] = useState<{id:string} | null>(null);
   const [message, setMessage] = useState(''); const [search, setSearch] = useState('');
   const [activeYear, setActiveYear] = useState<number | null>(null);
-  const query = useQuery({ queryKey: ['subjects', archived, collegeFilter], queryFn: () => api<Subject[]>(`/subjects?include_archived=${archived}${collegeFilter === 'all' ? '' : `&college_id=${collegeFilter}`}`) });
+  const schoolYears = useQuery({ queryKey: ['school-years'], queryFn: () => api<SchoolYear[]>('/school-years') });
+  const draftProspectusYears = (schoolYears.data ?? []).filter(year =>
+    year.terms.length === 2 && year.terms.every(term => term.status === 'draft'));
+  const selectedSchoolYear = draftProspectusYears.find(year => year.id === schoolYearId);
+  const selectedVersionEditable = !schoolYearId || !schoolYears.data || !!selectedSchoolYear;
+  const query = useQuery({
+    queryKey: ['subjects', archived, collegeFilter, schoolYearId],
+    queryFn: () => {
+      const params = new URLSearchParams({ include_archived: String(archived) });
+      if (collegeFilter !== 'all') params.set('college_id', collegeFilter);
+      if (schoolYearId) params.set('school_year_id', schoolYearId);
+      return api<Subject[]>(`/subjects?${params}`);
+    },
+  });
   const colleges = useQuery({ queryKey: ['colleges'], queryFn: () => api<College[]>('/colleges') });
   const addCollegeId = collegeFilter !== 'all'
     && colleges.data?.some(college => college.id === collegeFilter && college.status === 'active')
     ? collegeFilter : '';
   const refresh = () => queryClient.invalidateQueries({ queryKey: ['subjects'] });
+  function selectProspectusVersion(id: string) {
+    const params = new URLSearchParams(searchParams);
+    if (id) params.set('school_year_id', id);
+    else params.delete('school_year_id');
+    navigate(`${location.pathname}${params.toString() ? `?${params}` : ''}`, { replace: true });
+    setActiveYear(null);
+  }
   const yearTabs = Array.from(new Set((query.data ?? []).map(s => s.year_level).filter((n): n is number => n !== null))).sort((a, b) => a - b);
   const highestSubjectYear = Math.max(0, ...(query.data ?? []).map(subject => subject.year_level ?? 0),
     typeof editing === 'object' && editing !== null ? editing.year_level ?? 0 : 0);
@@ -51,7 +72,9 @@ export function Subjects() {
         semester: f.get('semester') ? Number(f.get('semester')) : null,
         college_id: f.get('college_id') ? String(f.get('college_id')) : null,
       };
-    const body = { title: f.get('title'), units: f.get('units'), ...placement, prerequisite: f.get('prerequisite') || '', description: f.get('description') || '' };
+    const body = { title: f.get('title'), units: f.get('units'), ...placement,
+      prerequisite: f.get('prerequisite') || '', description: f.get('description') || '',
+      school_year_id: schoolYearId || null };
     try {
       if (editing === 'new') await post('/subjects', { ...body, code: f.get('code') });
       else if (editing) await send('PATCH', `/subjects/${editing.id}`, body);
@@ -86,9 +109,15 @@ export function Subjects() {
   return <>
     <div className="page-heading">
       <div><p className="eyebrow">Administration</p><h1>Prospectus</h1>
-        <p className="muted">Subjects are placed by year level and semester. Teaching assignments use these.</p></div>
+        <p className="muted">{selectedSchoolYear
+          ? `Editing ${selectedSchoolYear.label}. Changes are isolated to this school year; the current prospectus remains unchanged.`
+          : 'Current prospectus. New school-year drafts inherit this version until their prospectus is edited.'}</p></div>
     </div>
     <div className="actions" style={{ alignItems: 'end' }}>
+      <label>Prospectus version<select value={schoolYearId} onChange={event => selectProspectusVersion(event.target.value)}>
+        <option value="">Current prospectus</option>
+        {draftProspectusYears.map(year => <option key={year.id} value={year.id}>Draft {year.label}</option>)}
+      </select></label>
       <label>Search subjects<input type="search" value={search} onChange={e => setSearch(e.target.value)} placeholder="Code or title" /></label>
       <label>College<select value={collegeFilter} onChange={e => { setCollegeFilter(e.target.value); setCollegeHint(null); }}>
         <option value="all">All colleges</option>
@@ -98,7 +127,12 @@ export function Subjects() {
     </div>
     {!addCollegeId}
     <div className="actions">
-      <Link className="button" to={`/admin/subjects/import${collegeFilter === 'all' ? '' : `?college_id=${encodeURIComponent(collegeFilter)}`}`}>Import prospectus</Link>
+      {selectedVersionEditable
+        ? <Link className="button" to={`/admin/subjects/import?${new URLSearchParams({
+          ...(collegeFilter === 'all' ? {} : { college_id: collegeFilter }),
+          ...(schoolYearId ? { school_year_id: schoolYearId } : {}),
+        })}`}>Import prospectus</Link>
+        : <span className="muted">This prospectus is read-only because the school year is no longer a draft.</span>}
     </div>
     {message && <p role="status">{message}</p>}
     {query.isPending ? <p>Loading…</p> : query.error ? <p role="alert">{query.error.message}</p> :
@@ -113,7 +147,7 @@ export function Subjects() {
             return <section className="panel" key={group}>
             <div className="prospectus-semester-heading"><h2>{group}</h2>
               <span className="add-subject-action">
-                <button className="primary" type="button" aria-describedby={collegeHint?.id === hintId ? hintId : undefined} onClick={() => {
+                <button className="primary" type="button" disabled={!selectedVersionEditable} aria-describedby={collegeHint?.id === hintId ? hintId : undefined} onClick={() => {
                 if (!addCollegeId) {
                   setCollegeHint({id:hintId});
                   return;
@@ -130,7 +164,7 @@ export function Subjects() {
             {items.length > 0 ? <div className="table-wrap" tabIndex={0} role="region" aria-label={`${group} subjects`}><table><thead><tr><th>Code</th><th>Title</th><th>College</th><th>Units</th><th>Pre-requisite</th><th><span className="sr-only">Actions</span></th></tr></thead>
               <tbody>{items.map(s => <tr key={s.id}><td>{s.code}</td><td>{s.title}{s.status === 'archived' && <span className="badge"> archived</span>}</td><td>{s.college ? s.college.name : 'Unassigned'}</td><td>{s.units}</td>
                 <td>{s.prerequisite || '—'}</td>
-                <td><button onClick={() => { setMessage(''); setEditing(s) }}>Edit</button></td></tr>)}</tbody></table></div>
+                <td><button disabled={!selectedVersionEditable} onClick={() => { setMessage(''); setEditing(s) }}>Edit</button></td></tr>)}</tbody></table></div>
               : <p className="muted">No subjects are assigned to this semester yet.</p>}
           </section>;
           })}</div>}
@@ -146,7 +180,7 @@ export function Subjects() {
           <label>Semester<select name="semester" disabled={editing === 'new'} defaultValue={editing === 'new' ? newPlacement.semester ?? '' : editing.semester ?? ''}><option value="">None</option>{editing !== 'new' && editing.semester !== null && ![1, 2].includes(editing.semester) && <option value={editing.semester}>{semesterLabel(editing.semester)}</option>}{[1, 2].map(n => <option key={n} value={n}>{semesterLabel(n)}</option>)}</select></label>
         </div>
         <label>College<select name="college_id" disabled={editing === 'new'} defaultValue={editing === 'new' ? newPlacement.collegeId : editing.college_id ?? ''}><option value="">Unassigned</option>{editing !== 'new' && editing.college_id && !(colleges.data ?? []).some(college => college.id === editing.college_id && college.status === 'active') && <option value={editing.college_id}>{editing.college?.name ?? 'Inactive college'}</option>}{(colleges.data ?? []).filter(c => c.status === 'active').map(college => <option key={college.id} value={college.id}>{college.name}</option>)}</select></label>
-        {editing !== 'new' && <button type="button" onClick={async () => { try { await send('PATCH', `/subjects/${editing.id}`, { status: editing.status === 'active' ? 'archived' : 'active' }); setEditing(null); refresh() } catch (err) { setMessage(errorText(err)) } }}>{editing.status === 'active' ? 'Archive subject' : 'Restore subject'}</button>}
+        {editing !== 'new' && <button type="button" onClick={async () => { try { await send('PATCH', `/subjects/${editing.id}`, { status: editing.status === 'active' ? 'archived' : 'active', school_year_id: schoolYearId || null }); setEditing(null); refresh() } catch (err) { setMessage(errorText(err)) } }}>{editing.status === 'active' ? 'Archive subject' : 'Restore subject'}</button>}
         {message && <p role="alert">{message}</p>}
         <div className="actions"><button type="button" onClick={() => setEditing(null)}>Cancel</button><button className="primary">Save subject</button></div>
       </form>
@@ -168,7 +202,7 @@ export function Subjects() {
           ? uploadConfirmation.skipped_existing > 0
             ? `All ${uploadConfirmation.skipped_existing} existing subjects were preserved. No new subjects were added because the uploaded prospectus contained no new subject entries.`
             : 'No new subjects were added by this prospectus.'
-          : `${uploadConfirmation.created} new subject${uploadConfirmation.created === 1 ? ' was' : 's were'} added. Existing subject codes in this college were left unchanged.`}</p>
+          : `${uploadConfirmation.created} new subject${uploadConfirmation.created === 1 ? ' was' : 's were'} added. Existing subject codes in this prospectus version and college were left unchanged.`}</p>
         {uploadConfirmation.warnings.length > 0 && <ul className="prospectus-result-warnings" aria-label="Import warnings">
           {uploadConfirmation.warnings.map((warning, index) => <li className="warn" key={`${index}-${warning}`}>{warning}</li>)}
         </ul>}
@@ -188,6 +222,7 @@ export function ProspectusStart() {
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const navigate = useNavigate();
+  const schoolYearId = searchParams.get('school_year_id') ?? '';
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault(); setError('');
     if (operation === 'update'
@@ -202,7 +237,9 @@ export function ProspectusStart() {
         queryClient.invalidateQueries({ queryKey: ['subjects'] }),
         queryClient.invalidateQueries({ queryKey: ['colleges'] }),
       ]);
-      navigate(`/admin/subjects?college_id=${encodeURIComponent(saved.college.id)}`, {
+      const params = new URLSearchParams({ college_id: saved.college.id });
+      if (schoolYearId) params.set('school_year_id', schoolYearId);
+      navigate(`/admin/subjects?${params}`, {
         replace:true,
         state:{prospectusUploadResult:saved},
       });
@@ -210,10 +247,11 @@ export function ProspectusStart() {
     catch (err) { setError(errorText(err)) } finally { setBusy(false) }
   }
   return <>
-    <p className="back"><Link to="/admin/subjects">← Back to Prospectus</Link></p>
+    <p className="back"><Link to={`/admin/subjects${searchParams.toString() ? `?${searchParams}` : ''}`}>← Back to Prospectus</Link></p>
     <h1>Upload a prospectus</h1>
-    <p className="muted" title="Choose whether this file updates a college's subject catalog or creates a new college with its prospectus. Extracted subjects are added immediately; matching subject codes already in that college are left unchanged.">Existing subject codes are left unchanged.</p>
+    <p className="muted" title="Choose whether this file updates a college's subject catalog or creates a new college with its prospectus. When editing a draft school-year version, the import is isolated to that version. Matching subject codes already in that version and college are left unchanged.">Existing subject codes are left unchanged.</p>
     <section className="panel"><form onSubmit={submit}>
+        {schoolYearId && <input type="hidden" name="school_year_id" value={schoolYearId} />}
         <fieldset>
           <legend>What would you like to do?</legend>
           <label className="inline"><input type="radio" name="operation" value="update" checked={operation === 'update'}

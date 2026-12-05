@@ -34,7 +34,9 @@ def school_years(db):
         by_year.setdefault(term.school_year_id, []).append(
             {**term_view(term), "reopen_available": False})
     years = db.scalars(select(SchoolYear).order_by(SchoolYear.start_date.desc())).all()
-    return [{"id": y.id, "label": y.label, **_dates(y), "terms": by_year.get(y.id, [])}
+    return [{"id": y.id, "label": y.label, **_dates(y),
+             "prospectus_initialized": y.prospectus_initialized,
+             "terms": by_year.get(y.id, [])}
             for y in years]
 
 
@@ -59,7 +61,7 @@ def subject_view(subject):
     data = {"id": subject.id, "code": subject.code, "title": subject.title,
             "units": subject.units, "year_level": subject.year_level,
             "semester": subject.semester, "prerequisite": subject.prerequisite,
-            "description": subject.description,
+            "description": subject.description, "school_year_id": subject.school_year_id,
             "status": subject.status, "college_id": subject.college_id}
     if subject.college is not None:
         data["college"] = {"id": subject.college.id, "code": subject.college.code,
@@ -67,8 +69,18 @@ def subject_view(subject):
     return data
 
 
-def subjects(db, include_archived, college_id=None):
+def subjects(db, include_archived, college_id=None, school_year_id=None):
     query = select(Subject).order_by(Subject.year_level, Subject.semester, Subject.code)
+    if school_year_id is None:
+        query = query.where(Subject.school_year_id.is_(None))
+    else:
+        year = db.get(SchoolYear, school_year_id)
+        if not year:
+            fail(404, "not_found", "School year not found.")
+        if year.prospectus_initialized:
+            query = query.where(Subject.school_year_id == school_year_id)
+        else:
+            query = query.where(Subject.school_year_id.is_(None))
     if college_id is not None:
         query = query.where(Subject.college_id == college_id)
     if not include_archived:

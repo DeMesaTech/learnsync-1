@@ -26,7 +26,8 @@ def _stored_file_references(db: Session, deleted_draft_ids: set | None = None) -
 
 def clean_prospectus_data(db: Session, apply: bool, upload_root: Path) -> dict:
     draft_query = select(ProspectusImport).where(ProspectusImport.status == "draft")
-    subject_query = select(Subject).order_by(Subject.code)
+    subject_query = select(Subject).where(Subject.school_year_id.is_(None)) \
+        .order_by(Subject.code)
     if apply:
         draft_query = draft_query.with_for_update()
         subject_query = subject_query.with_for_update()
