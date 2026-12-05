@@ -1705,6 +1705,13 @@ code {
   margin: 0 0 20px
 }
 
+.offering-tabs {
+  position: sticky;
+  top: var(--header-h, 77px);
+  z-index: 2;
+  background: var(--canvas)
+}
+
 .tabs a,
 .tabs button {
   min-height: 44px;
